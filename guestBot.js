@@ -525,10 +525,18 @@ export async function fillChannelOptions(selectEl, selectedId) {
 // 6) Рендер раздела «Брони»
 // ─────────────────────────────────────────────────────────────────────────────
 
-let _bookingsState = { all: [], filter: { apt: '', status: '', source: '' }, payments: new Map(), deposits: new Map() };
+let _bookingsState = { all: [], filter: { apt: '', status: '', source: '' }, payments: new Map(), deposits: new Map(), cleanings: new Map(), maidNames: new Map() };
 
 // Статусы залога в Точке, при которых гость его уже внёс (деньги замораживались).
 const DEPOSIT_PAID_STATUSES = new Set(['held', 'capturing', 'captured', 'released', 'expired']);
+// Залог вернулся гостю: снят холд (released) или истёк срок хранения и деньги разморозились (expired).
+const DEPOSIT_RETURNED_STATUSES = new Set(['released', 'expired']);
+// Залог удержан (штраф): списание идёт или прошло.
+const DEPOSIT_CAPTURED_STATUSES = new Set(['capturing', 'captured']);
+
+// Уборка после брони назначена: горничная согласилась в боте (accepted), уже на месте или закончила.
+// pending_response с maid_id — перенос дат, ждём повторного подтверждения — это ещё не назначена.
+const CLEANING_ASSIGNED_STATUSES = new Set(['accepted', 'on_site', 'completed']);
 
 // Договор подписан: в ОкиДоки или отмечен менеджером вручную.
 function isContractSigned(b) {
@@ -553,12 +561,34 @@ const MANUAL_MARKS = {
     on: 'Отметить залог внесённым?\nБот перестанет отправлять гостю ссылку на залог.',
     off: 'Снять отметку «Залог внесён»?\nБот снова сможет отправлять гостю ссылку на залог.',
   },
+  cleaning: {
+    field: 'manual_cleaning_at',
+    on: 'Отметить уборку назначенной?\nСтатус изменится только в приложении — бот горничным ничего не отправит.',
+    off: 'Снять отметку «Уборка назначена»?',
+  },
 };
 
+// Маркер «вручную» в компактном бейдже — маленькая «р» с подсказкой.
+const MANUAL_MARKER = '<sup class="bk-manual" aria-label="вручную">р</sup>';
+
 // Бейдж-кнопка: нажатие меняет ручную отметку (с подтверждением).
-function markBadge(kind, bookingId, isOn, cls, label) {
-  const hint = isOn ? 'Нажмите, чтобы снять ручную отметку' : 'Нажмите, чтобы отметить вручную';
-  return `<button type="button" class="bk-badge bk-badge-btn ${cls}" data-mark="${kind}" data-mark-bid="${esc(bookingId)}" data-mark-on="${isOn ? '1' : '0'}" title="${hint}">${label}</button>`;
+// full — полный текст статуса для подсказки (на бейдже — короткая надпись).
+function markBadge(kind, bookingId, isOn, cls, label, full = '') {
+  const hint = isOn ? 'Отмечено вручную. Нажмите, чтобы снять отметку' : 'Нажмите, чтобы отметить вручную';
+  const title = full ? `${full}. ${hint}` : hint;
+  return `<button type="button" class="bk-badge bk-badge-btn ${cls}" data-mark="${kind}" data-mark-bid="${esc(bookingId)}" data-mark-on="${isOn ? '1' : '0'}" title="${esc(title)}">${label}${isOn ? MANUAL_MARKER : ''}</button>`;
+}
+
+// Бейдж без действия (статус подтверждён банком / ОкиДоки).
+function plainBadge(cls, label, full) {
+  return `<span class="bk-badge ${cls}" title="${esc(full)}">${label}</span>`;
+}
+
+// Самая значимая уборка по брони: назначенная важнее ожидающей, отменённая — в последнюю очередь.
+function cleaningRank(c) {
+  if (CLEANING_ASSIGNED_STATUSES.has(c.status)) return 3;
+  if (c.status === 'cancelled') return 0;
+  return c.status === 'declined' ? 1 : 2;
 }
 // Мессенджеры, реально настроенные на сервере — для кнопок копирования ссылки гостю.
 let _bookingsChannels = [{ id: 'telegram', title: 'Telegram' }];
@@ -584,7 +614,7 @@ async function reloadBookings(state) {
     const supabase = getSupabaseClient();
     const ids = (_bookingsState.all || []).map(b => b.booking_id).filter(x => x != null);
     if (supabase && ids.length) {
-      const [{ data: pays }, { data: deps }] = await Promise.all([
+      const [{ data: pays }, { data: deps }, { data: cls }, { data: maids }] = await Promise.all([
         supabase
           .from('tochka_payments')
           .select('booking_id, status, method, amount, paid_at, updated_at')
@@ -595,6 +625,15 @@ async function reloadBookings(state) {
           .select('booking_id, status, updated_at')
           .in('booking_id', ids)
           .order('updated_at', { ascending: false }),
+        // Уборки после броней: в cleanings booking_id — текст.
+        supabase
+          .from('cleanings')
+          .select('booking_id, status, maid_id, updated_at')
+          .in('booking_id', ids.map(String))
+          .order('updated_at', { ascending: false }),
+        supabase
+          .from('maids')
+          .select('id, name'),
       ]);
       for (const p of (pays || [])) {
         if (!_bookingsState.payments.has(p.booking_id)) _bookingsState.payments.set(p.booking_id, p);
@@ -606,6 +645,13 @@ async function reloadBookings(state) {
           _bookingsState.deposits.set(d.booking_id, d);
         }
       }
+      _bookingsState.cleanings = new Map();
+      for (const c of (cls || [])) {
+        const key = String(c.booking_id);
+        const prev = _bookingsState.cleanings.get(key);
+        if (!prev || cleaningRank(c) > cleaningRank(prev)) _bookingsState.cleanings.set(key, c);
+      }
+      _bookingsState.maidNames = new Map((maids || []).map(m => [m.id, m.name || '']));
     }
   } catch (e) { console.warn('[bookings] fetch payments failed:', e?.message); }
   renderBookingsList(state);
@@ -669,8 +715,6 @@ function renderBookingsList(state) {
 
   const renderCard = ({ b, apt }) => {
     const gross = Number(b.amount || 0);
-    const tax = Number(b.platform_tax || b.raw_payload?.data?.booking?.platform_tax || 0);
-    const net = Math.max(0, gross - tax);
     const nights = nightsBetween(b.begin_date, b.end_date);
     const secureId = b.raw_payload?.data?.booking?.secure_id || String(b.booking_id || '');
     const linkSent = !!b.guest_link_sent_at;
@@ -682,41 +726,64 @@ function renderBookingsList(state) {
     const guestName = b.client_fio || 'Без имени';
     const dates = `${fmtBookingDate(b.begin_date)} → ${fmtBookingDate(b.end_date)}`;
 
-    // Статус оплаты (Точка) — по брони.
-    // Подтверждённую Точкой оплату вручную не меняем; иначе бейдж — кнопка ручной отметки.
+    // Статусы — компактные бейджи в сетке 2×2: короткая надпись, полный текст в подсказке.
+    // Подтверждённое Точкой / ОкиДоки / ботом вручную не меняем; иначе бейдж — кнопка ручной отметки.
     const bid = b.booking_id;
+    const isCancelled = detectBookingStatus(b) === 'cancelled';
+
+    // Оплата проживания (Точка).
     const pay = _bookingsState.payments.get(bid) || null;
     let payBadge;
-    if (pay?.status === 'paid') payBadge = '<span class="bk-badge bk-badge-ok">💳 Оплачено</span>';
-    else if (b.manual_paid_at) payBadge = markBadge('paid', bid, true, 'bk-badge-ok', '💳 Оплачено (вручную)');
-    else if (pay?.status === 'created') payBadge = markBadge('paid', bid, false, 'bk-badge-warn', '💳 Ожидает оплаты');
-    else if (pay) payBadge = markBadge('paid', bid, false, '', `💳 ${esc(pay.status)}`);
-    else payBadge = markBadge('paid', bid, false, 'bk-badge-mute', '💳 Ссылка не выслана');
+    if (pay?.status === 'paid') payBadge = plainBadge('bk-badge-ok', '💳 Оплачено', 'Проживание оплачено через Точку');
+    else if (b.manual_paid_at) payBadge = markBadge('paid', bid, true, 'bk-badge-ok', '💳 Оплачено', 'Проживание оплачено');
+    else if (pay?.status === 'created') payBadge = markBadge('paid', bid, false, 'bk-badge-warn', '💳 Ждёт оплаты', 'Ссылка выслана, ожидает оплаты');
+    else if (pay) payBadge = markBadge('paid', bid, false, '', `💳 ${esc(pay.status)}`, `Оплата: ${pay.status}`);
+    else payBadge = markBadge('paid', bid, false, 'bk-badge-mute', '💳 Нет ссылки', 'Ссылка на оплату не выслана');
 
-    // Статус договора (ОкиДоки). 0 черновик, 1 выставлен, 2 подписан, 4 ожидает проверки.
-    // Подписанный в ОкиДоки вручную не меняем.
+    // Договор (ОкиДоки). 0 черновик, 1 выставлен, 2 подписан, 4 ожидает проверки.
     const cs = b.contract_status_internal;
     let contractBadge;
-    if (b.contract_signed_at || (b.okidoki_contract_id && cs === 2)) contractBadge = '<span class="bk-badge bk-badge-ok">📄 Подписан</span>';
-    else if (b.manual_signed_at) contractBadge = markBadge('signed', bid, true, 'bk-badge-ok', '📄 Подписан (вручную)');
-    else if (!b.okidoki_contract_id) contractBadge = markBadge('signed', bid, false, 'bk-badge-mute', '📄 Договор не создан');
-    else if (cs === 1) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Ждём подписания');
-    else if (cs === 4) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Проверка');
-    else contractBadge = markBadge('signed', bid, false, '', `📄 ${esc(b.contract_status || 'Черновик')}`);
+    if (b.contract_signed_at || (b.okidoki_contract_id && cs === 2)) contractBadge = plainBadge('bk-badge-ok', '📄 Подписан', 'Договор подписан в ОкиДоки');
+    else if (b.manual_signed_at) contractBadge = markBadge('signed', bid, true, 'bk-badge-ok', '📄 Подписан', 'Договор подписан');
+    else if (!b.okidoki_contract_id) contractBadge = markBadge('signed', bid, false, 'bk-badge-mute', '📄 Нет договора', 'Договор не создан');
+    else if (cs === 1) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Ждёт подписи', 'Договор выставлен, ждём подписания');
+    else if (cs === 4) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Проверка', 'Договор на проверке');
+    else contractBadge = markBadge('signed', bid, false, '', `📄 ${esc(b.contract_status || 'Черновик')}`, `Договор: ${b.contract_status || 'черновик'}`);
 
-    // Статус залога. Внесённый через Точку вручную не меняем.
+    // Залог (Точка): внесён → возвращён / удержан.
     const dep = _bookingsState.deposits.get(bid) || null;
     let depositBadge;
-    if (dep && DEPOSIT_PAID_STATUSES.has(dep.status)) depositBadge = '<span class="bk-badge bk-badge-ok">🔒 Залог внесён</span>';
-    else if (b.manual_deposit_at) depositBadge = markBadge('deposit', bid, true, 'bk-badge-ok', '🔒 Залог внесён (вручную)');
-    else depositBadge = markBadge('deposit', bid, false, dep ? 'bk-badge-warn' : 'bk-badge-mute', '🔒 Залог не внесён');
-    const statusRow = `<div class="bk-status" style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.25rem;">${payBadge}${contractBadge}${depositBadge}</div>`;
+    if (dep && DEPOSIT_RETURNED_STATUSES.has(dep.status)) {
+      depositBadge = plainBadge('', '🔒 Возвращён', dep.status === 'expired'
+        ? 'Залог возвращён: срок хранения истёк, деньги разморозились'
+        : 'Залог возвращён гостю');
+    } else if (dep && DEPOSIT_CAPTURED_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-warn', '🔒 Удержан', 'Залог удержан (штраф)');
+    else if (dep && DEPOSIT_PAID_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-ok', '🔒 Внесён', 'Залог внесён через Точку');
+    else if (b.manual_deposit_at) depositBadge = markBadge('deposit', bid, true, 'bk-badge-ok', '🔒 Внесён', 'Залог внесён');
+    else depositBadge = markBadge('deposit', bid, false, dep ? 'bk-badge-warn' : 'bk-badge-mute', '🔒 Не внесён', dep ? 'Ссылка на залог выслана, залог не внесён' : 'Залог не внесён');
+
+    // Уборка после брони (бот горничных). У отменённых броней не показываем.
+    let cleaningBadge = '';
+    if (!isCancelled) {
+      const cl = _bookingsState.cleanings.get(String(bid)) || null;
+      if (cl && CLEANING_ASSIGNED_STATUSES.has(cl.status)) {
+        const maidName = cl.maid_id ? (_bookingsState.maidNames.get(cl.maid_id) || '') : '';
+        if (cl.maid_id && _bookingsState.maidNames.has(cl.maid_id)) {
+          cleaningBadge = `<button type="button" class="bk-badge bk-badge-btn bk-badge-ok" data-cleaning-maid="${esc(cl.maid_id)}" title="${esc(`Уборка назначена${maidName ? ': ' + maidName : ''}. Нажмите, чтобы открыть чат`)}">🧹 Назначена</button>`;
+        } else {
+          cleaningBadge = plainBadge('bk-badge-ok', '🧹 Назначена', 'Уборка назначена (горничной больше нет в списке)');
+        }
+      } else if (b.manual_cleaning_at) {
+        cleaningBadge = markBadge('cleaning', bid, true, 'bk-badge-ok', '🧹 Назначена', 'Уборка назначена');
+      } else if (cl?.status === 'declined') {
+        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-warn', '🧹 Не назначена', 'Уборка не назначена: все горничные отказались');
+      } else {
+        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-mute', '🧹 Не назначена', 'Уборка не назначена');
+      }
+    }
+    const statusRow = `<div class="bk-status">${payBadge}${contractBadge}${depositBadge}${cleaningBadge}</div>`;
     const sourceMap = { manual: 'Вручную', 'sutochno.ru': 'Суточно', 'ostrovok.ru': 'Ostrovok', 'YandexTravel': 'Яндекс Путешествия', widget: 'Виджет' };
     const sourceTag = b.source ? `<span class="bk-tag">${esc(sourceMap[b.source] || b.source)}</span>` : '';
-    const isCancelled = detectBookingStatus(b) === 'cancelled';
-    const taxLine = tax > 0
-      ? `<div class="small" style="opacity:.7;">Комиссия: ${fmtMoney(tax)} · Чистый: <b>${fmtMoney(net)}</b></div>`
-      : `<div class="small" style="opacity:.7;">Без комиссии</div>`;
 
     // «Игнорировать»: дубль/техническая запись — не попадает в ежемесячный PDF по отменам.
     const ignored = !!b.cancel_ignored;
@@ -756,7 +823,6 @@ function renderBookingsList(state) {
         <div class="bk-card-body">
           <div class="bk-dates">${esc(dates)} · ${nights} ноч.</div>
           <div class="bk-amount">${fmtMoney(gross)} ${sourceTag}</div>
-          ${taxLine}
           ${statusRow}
         </div>
         ${cancelBlock}
@@ -2342,7 +2408,21 @@ export function bindGuestBotEvents(state) {
       return;
     }
 
-    // Ручные отметки «Оплачено» / «Подписан» / «Залог внесён» — с подтверждением.
+    // «Уборка назначена» → чат с горничной, которая согласилась на уборку.
+    const cleaningBtn = e.target.closest('[data-cleaning-maid]');
+    if (cleaningBtn) {
+      const maidId = cleaningBtn.getAttribute('data-cleaning-maid');
+      if (!maidId) return;
+      try {
+        const { openMaidChatModal } = await import('./maidsUI.js');
+        await openMaidChatModal(maidId);
+      } catch (err) {
+        alert('Не удалось открыть чат: ' + (err?.message || err));
+      }
+      return;
+    }
+
+    // Ручные отметки «Оплачено» / «Подписан» / «Залог внесён» / «Уборка назначена» — с подтверждением.
     const markBtn = e.target.closest('[data-mark]');
     if (markBtn) {
       const mark = MANUAL_MARKS[markBtn.getAttribute('data-mark')];

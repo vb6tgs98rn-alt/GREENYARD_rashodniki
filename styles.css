@@ -589,6 +589,30 @@ body:has(.drawer.open){ overflow:hidden; }
   color:#d97706;
 }
 .bk-badge-mute{ opacity:.6; }
+/* Статусы брони — сетка 2×2: оплата, договор / залог, уборка. Полный текст — в подсказке. */
+.bk-status{
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:.3rem;
+  margin-top:.35rem;
+}
+.bk-status .bk-badge{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:left;
+  min-width:0;
+}
+/* Маркер «вручную» — маленькая «р» у ручной отметки. */
+.bk-manual{
+  font-size:.6rem;
+  font-weight:700;
+  margin-left:.2rem;
+  opacity:.75;
+  text-decoration:none;
+  display:inline-block;
+}
+/* Чат с горничной открывается из карточки брони — поверх окна «Брони». */
+#maidChatModal{ z-index:40; }
 /* Бейдж-кнопка ручной отметки (оплата, договор, залог). */
 .bk-badge-btn{
   border:0;

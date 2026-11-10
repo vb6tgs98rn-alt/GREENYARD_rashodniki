@@ -527,7 +527,7 @@ function renderMaidChatMessages(messages, maid) {
   box.scrollTop = box.scrollHeight;
 }
 
-async function openMaidChatModal(maidId) {
+export async function openMaidChatModal(maidId) {
   _openChatMaidId = maidId;
   const sb = supabase();
   const { data: maid } = await sb.from('maids').select('id, name, tg_chat_id').eq('id', maidId).maybeSingle();
