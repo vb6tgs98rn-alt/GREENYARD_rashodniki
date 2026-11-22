@@ -1054,6 +1054,9 @@ async function loadInstructionIntoForm(apartmentId, apartmentTitle) {
   setFieldVal('instr_quiet_hours', data.quiet_hours);
   setFieldVal('instr_other_rules', data.other_rules);
   setFieldVal('instr_ai_instructions', data.ai_instructions);
+  setFieldVal('instr_geo_entrance', geoToText(data.geo_lat, data.geo_lng));
+  renderGeoPoints(Array.isArray(data.map_points) ? data.map_points : []);
+  refreshGeoChecks();
   _instructionsState.apartmentId = apartmentId;
   _instructionsState.apartmentTitle = apartmentTitle;
   // Если данные уже введены — блокируем все поля, кнопка «Редактировать». Иначе — ввод, кнопка «Сохранить».
@@ -1063,7 +1066,152 @@ async function loadInstructionIntoForm(apartmentId, apartmentTitle) {
 function clearInstructionForm() {
   document.querySelectorAll('#guestInstructionsModal [data-instr-field]')
     .forEach(el => { el.value = ''; });
+  renderGeoPoints([]);
+  refreshGeoChecks();
   setInstructionsReadOnly(false);
+}
+
+// ─── Точки на карте ───
+// Вход в дом хранится в geo_lat/geo_lng, дополнительные точки — в map_points
+// (массив { label, lat, lng }). Менеджер вставляет координаты или ссылку
+// из Яндекс/Google Карт, разбор — здесь, бот получает уже числа.
+const MAX_GEO_POINTS = 10;
+
+function geoPair(a, b) {
+  const lat = Number(String(a).replace(',', '.'));
+  const lng = Number(String(b).replace(',', '.'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+}
+
+/**
+ * Разбор координат из текста. Возвращает { lat, lng }, null для пустой строки
+ * или { error } с подсказкой.
+ * Яндекс: параметры pt / whatshere[point] / ll идут как «долгота,широта».
+ * Google: …/@широта,долгота или q=широта,долгота. Голые числа — «широта, долгота»
+ * (в таком виде их копируют Яндекс и Google Карты).
+ */
+export function parseGeoInput(raw) {
+  const str = String(raw ?? '').trim();
+  if (!str) return null;
+  const NUM = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  if (/^https?:\/\//i.test(str) || /^(www\.)?(yandex|maps\.google|google|2gis)\./i.test(str)) {
+    let u;
+    try { u = new URL(/^https?:/i.test(str) ? str : 'https://' + str); } catch { return { error: 'Не получилось прочитать ссылку' }; }
+    const host = u.hostname.toLowerCase();
+    const q = u.searchParams;
+    if (/yandex\./.test(host) || /ya\.ru$/.test(host)) {
+      if (/\/maps\/-\//.test(u.pathname)) return { error: 'Короткую ссылку прочитать нельзя: откройте её и скопируйте координаты точки' };
+      for (const key of ['pt', 'whatshere[point]', 'll']) {
+        const v = q.get(key);
+        if (!v) continue;
+        const m = v.split('~')[0].match(new RegExp('^' + NUM + ',' + NUM));
+        const g = m && geoPair(m[2], m[1]);
+        if (g) return g;
+      }
+      return { error: 'В ссылке нет координат: нажмите на точку на карте и скопируйте координаты' };
+    }
+    if (/google\./.test(host) || /goo\.gl$/.test(host)) {
+      const at = u.pathname.match(new RegExp('@' + NUM + ',' + NUM));
+      if (at) { const g = geoPair(at[1], at[2]); if (g) return g; }
+      for (const key of ['q', 'query', 'll', 'destination']) {
+        const m = (q.get(key) || '').match(new RegExp('^' + NUM + ',\\s*' + NUM));
+        const g = m && geoPair(m[1], m[2]);
+        if (g) return g;
+      }
+      return { error: 'В ссылке нет координат: скопируйте координаты точки' };
+    }
+    if (/2gis\./.test(host)) {
+      const m = (q.get('m') || '').match(new RegExp('^' + NUM + ',' + NUM));
+      const g = m && geoPair(m[2], m[1]);
+      if (g) return g;
+      return { error: 'В ссылке нет координат: скопируйте координаты точки' };
+    }
+    return { error: 'Нужна ссылка из Яндекс Карт или координаты' };
+  }
+  // «55.751244, 37.618423», «55.751244 37.618423», «55,751244; 37,618423»
+  let m = str.match(/^(-?\d{1,3}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)$/)
+    || str.match(/^(-?\d{1,3},\d+)\s*[;\s]\s*(-?\d{1,3},\d+)$/)
+    || str.match(/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (m) {
+    const g = geoPair(m[1], m[2]);
+    if (g) return g;
+  }
+  return { error: 'Не похоже на координаты. Пример: 55.751244, 37.618423' };
+}
+
+function geoToText(lat, lng) {
+  if (lat == null || lng == null || lat === '' || lng === '') return '';
+  const a = Number(lat), b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) ? `${a}, ${b}` : '';
+}
+
+function yandexMapLink(g) {
+  return `https://yandex.ru/maps/?pt=${g.lng},${g.lat}&z=18&l=map`;
+}
+
+function renderGeoPoints(points) {
+  const box = document.getElementById('instrGeoPoints');
+  if (!box) return;
+  box.innerHTML = (points || []).map(p => geoPointRowHtml(p.label, geoToText(p.lat, p.lng))).join('');
+  updateGeoEmpty();
+}
+
+function geoPointRowHtml(label = '', coords = '') {
+  return `<div class="geo-point" data-geo-point>
+      <input data-instr-field data-geo-label type="text" maxlength="40" placeholder="Подпись: парковка" value="${esc(label)}" />
+      <div class="geo-row">
+        <input data-instr-field data-geo-input type="text" inputmode="url" placeholder="Ссылка или координаты" value="${esc(coords)}" />
+        <a class="geo-check small" data-geo-check target="_blank" rel="noopener" hidden>На карте ↗</a>
+      </div>
+      <button class="menu-toggle geo-del" type="button" data-geo-del aria-label="Удалить точку" title="Удалить точку">✕</button>
+    </div>`;
+}
+
+function updateGeoEmpty() {
+  const n = document.querySelectorAll('#instrGeoPoints [data-geo-point]').length;
+  const empty = document.getElementById('instrGeoEmpty');
+  if (empty) empty.hidden = n > 0;
+  const add = document.getElementById('instrGeoAddBtn');
+  if (add) add.disabled = n >= MAX_GEO_POINTS;
+}
+
+/** Ссылка «На карте» рядом с полем: видна, когда координаты распознаны; ошибка — красной рамкой. */
+function refreshGeoChecks(scope) {
+  const inputs = scope ? [scope] : document.querySelectorAll('#guestInstructionsModal [data-geo-input]');
+  inputs.forEach(inp => {
+    const link = inp.parentElement?.querySelector('[data-geo-check]');
+    const g = parseGeoInput(inp.value);
+    const ok = g && !g.error;
+    inp.classList.toggle('geo-bad', Boolean(g && g.error));
+    inp.title = g && g.error ? g.error : '';
+    if (link) {
+      link.hidden = !ok;
+      if (ok) link.href = yandexMapLink(g); else link.removeAttribute('href');
+    }
+  });
+}
+
+/** Собирает точки из формы; при ошибке бросает исключение с понятным текстом. */
+function readGeoForm() {
+  const entr = parseGeoInput(document.getElementById('instr_geo_entrance')?.value);
+  if (entr?.error) throw new Error('Точка входа: ' + entr.error);
+  const points = [];
+  document.querySelectorAll('#instrGeoPoints [data-geo-point]').forEach((row, i) => {
+    const label = row.querySelector('[data-geo-label]')?.value?.trim() || '';
+    const g = parseGeoInput(row.querySelector('[data-geo-input]')?.value);
+    if (!label && !g) return; // пустая строка — просто пропускаем
+    if (!g) throw new Error(`Точка ${i + 1}${label ? ' «' + label + '»' : ''}: укажите координаты`);
+    if (g.error) throw new Error(`Точка ${i + 1}${label ? ' «' + label + '»' : ''}: ${g.error}`);
+    if (!label) throw new Error(`Точка ${i + 1}: добавьте подпись, например «Парковка»`);
+    points.push({ label: label.slice(0, 40), lat: g.lat, lng: g.lng });
+  });
+  return {
+    geo_lat: entr ? entr.lat : null,
+    geo_lng: entr ? entr.lng : null,
+    map_points: points.length ? points : null,
+  };
 }
 
 // Read-only паттерн для полей инструкций — после ввода блокируем, кнопка меняется на «Редактировать».
@@ -1072,6 +1220,7 @@ function setInstructionsReadOnly(readOnly) {
     if (readOnly) el.setAttribute('readonly', '');
     else el.removeAttribute('readonly');
   });
+  document.getElementById('guestInstructionsModal')?.classList.toggle('instr-readonly', readOnly);
   const saveBtn = document.getElementById('instrSaveBtn');
   if (saveBtn) {
     saveBtn.textContent = readOnly ? 'Редактировать' : 'Сохранить';
@@ -1082,6 +1231,7 @@ function setInstructionsReadOnly(readOnly) {
 function hasAnyInstructionData(data) {
   if (!data) return false;
   const keys = ['full_address','checkin_instruction','wifi_ssid','wifi_password','smoking_policy','pets_policy','quiet_hours','other_rules','ai_instructions'];
+  if (data.geo_lat != null || (Array.isArray(data.map_points) && data.map_points.length)) return true;
   return keys.some(k => data[k] && String(data[k]).trim());
 }
 
@@ -1104,6 +1254,7 @@ function readInstructionForm() {
     quiet_hours:     get('instr_quiet_hours'),
     other_rules:     get('instr_other_rules'),
     ai_instructions: get('instr_ai_instructions'),
+    ...readGeoForm(),
   };
 }
 
@@ -1126,6 +1277,20 @@ function ensureInstructionsModal() {
 
         <h3 class="instr-h">📍 Адрес</h3>
         <label><span class="small">Полный адрес</span><input data-instr-field id="instr_full_address" type="text" placeholder="Москва, ул. Примерная 1, кв 10, подъезд 1, этаж 3" /></label>
+        <label><span class="small">Точка входа на карте</span>
+          <div class="geo-row">
+            <input data-instr-field data-geo-input id="instr_geo_entrance" type="text" inputmode="url" placeholder="Ссылка из Яндекс Карт или 55.751244, 37.618423" />
+            <a class="geo-check small" data-geo-check target="_blank" rel="noopener" hidden>На карте ↗</a>
+          </div>
+        </label>
+        <p class="muted small geo-hint">В Яндекс Картах нажмите на вход в подъезд — внизу появятся координаты, нажмите на них, чтобы скопировать. Подойдёт и ссылка из адресной строки браузера. Гость получит точку и ссылку на карту вместе с адресом в день заезда.</p>
+
+        <div class="geo-extra-head">
+          <span class="small">Дополнительные точки</span>
+          <button class="btn btn-secondary btn-sm" id="instrGeoAddBtn" type="button">+ Добавить точку</button>
+        </div>
+        <div id="instrGeoPoints" class="geo-points"></div>
+        <p class="muted small geo-hint" id="instrGeoEmpty">Например, парковка, магазин, въезд во двор. Подпись увидит гость.</p>
 
         <h3 class="instr-h">⏰ Время заезда / выезда</h3>
         <div class="instr-grid-2">
@@ -2598,6 +2763,21 @@ export function bindGuestBotEvents(state) {
   });
   document.body.addEventListener('click', async (e) => {
     if (e.target.closest('#closeInstructionsModal')) { closeModal('guestInstructionsModal'); return; }
+    if (e.target.closest('#instrGeoAddBtn')) {
+      const box = document.getElementById('instrGeoPoints');
+      if (!box || box.querySelectorAll('[data-geo-point]').length >= MAX_GEO_POINTS) return;
+      box.insertAdjacentHTML('beforeend', geoPointRowHtml());
+      updateGeoEmpty();
+      box.lastElementChild?.querySelector('[data-geo-label]')?.focus();
+      return;
+    }
+    const geoDel = e.target.closest('[data-geo-del]');
+    if (geoDel) {
+      if (document.getElementById('guestInstructionsModal')?.classList.contains('instr-readonly')) return;
+      geoDel.closest('[data-geo-point]')?.remove();
+      updateGeoEmpty();
+      return;
+    }
     if (e.target.closest('#instrSaveBtn')) {
       const btn = document.getElementById('instrSaveBtn');
       // Если кнопка в режиме «Редактировать» — переводим поля в редактируемые и выходим.
@@ -2641,6 +2821,9 @@ export function bindGuestBotEvents(state) {
         alert('Не удалось: ' + (err?.message || err));
       }
     }
+  });
+  document.body.addEventListener('input', (e) => {
+    if (e.target.matches?.('#guestInstructionsModal [data-geo-input]')) refreshGeoChecks(e.target);
   });
   document.body.addEventListener('change', async (e) => {
     if (e.target.id === 'instrApartmentSelect') {

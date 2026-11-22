@@ -725,6 +725,30 @@ body:has(.drawer.open){ overflow:hidden; }
   }
 }
 
+/* Точки на карте в «Инструкциях для гостей» */
+#guestInstructionsModal .geo-row{ display:flex; align-items:center; gap:.6rem; margin-top:.4rem; }
+#guestInstructionsModal .geo-row > input{ flex:1 1 auto; min-width:0; margin-top:0; }
+#guestInstructionsModal .geo-check{ flex:0 0 auto; white-space:nowrap; color:var(--color-primary); text-decoration:none; font-weight:600; }
+#guestInstructionsModal .geo-check:hover{ text-decoration:underline; }
+#guestInstructionsModal input.geo-bad{ border-color:var(--color-error,#c33); box-shadow:0 0 0 1px var(--color-error,#c33) inset; }
+#guestInstructionsModal .geo-hint{ margin:-.35rem 0 .75rem; line-height:1.4; }
+#guestInstructionsModal .geo-extra-head{ display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin:.25rem 0 .5rem; }
+#guestInstructionsModal .geo-extra-head > .small{ font-weight:500; color:var(--color-text-muted); }
+#guestInstructionsModal .geo-points{ display:grid; gap:.5rem; margin-bottom:.6rem; }
+#guestInstructionsModal .geo-points:empty{ display:none; }
+#guestInstructionsModal .geo-point{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.4rem .5rem; align-items:center; padding:.6rem; border:1px solid var(--color-border, rgba(0,0,0,.08)); border-radius:var(--radius-lg, .75rem); background:var(--color-surface, transparent); }
+#guestInstructionsModal .geo-point > [data-geo-label]{ grid-column:1; grid-row:1; margin:0; }
+#guestInstructionsModal .geo-point > .geo-row{ grid-column:1; grid-row:2; margin:0; }
+#guestInstructionsModal .geo-point > .geo-del{ grid-column:2; grid-row:1 / span 2; align-self:center; }
+@media (min-width:720px){
+  #guestInstructionsModal .geo-point{ grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr) auto; }
+  #guestInstructionsModal .geo-point > .geo-row{ grid-column:2; grid-row:1; }
+  #guestInstructionsModal .geo-point > .geo-del{ grid-column:3; grid-row:1; }
+}
+#guestInstructionsModal.instr-readonly #instrGeoAddBtn,
+#guestInstructionsModal.instr-readonly .geo-del{ display:none; }
+#guestInstructionsModal.instr-readonly #instrGeoEmpty{ display:none; }
+
 .check{
   display:flex;
   align-items:center;

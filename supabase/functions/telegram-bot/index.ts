@@ -33,6 +33,7 @@ import {
   parseTelegramUpdate,
   parseWhatsappUpdate,
   type Recipient,
+  sendLocation,
   sendMessage,
   tgCopyMessage,
 } from "../_shared/channels.ts";
@@ -867,6 +868,9 @@ const INSTRUCTION_FORM_FIELDS = [
   "quiet_hours",
   "other_rules",
   "ai_instructions",
+  "geo_lat",
+  "geo_lng",
+  "map_points",
 ] as const;
 
 function pickFormFields(instr: any): any {
@@ -876,11 +880,57 @@ function pickFormFields(instr: any): any {
   return out;
 }
 
+// ─── Точки на карте ───
+// geo_lat/geo_lng — вход в дом; map_points — дополнительные точки
+// с подписью менеджера: [{ label, lat, lng }].
+type MapPoint = { label: string; lat: number; lng: number };
+
+function validCoord(lat: unknown, lng: unknown): boolean {
+  const a = Number(lat), b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(a === 0 && b === 0);
+}
+function entrancePoint(instr: any): { lat: number; lng: number } | null {
+  if (!instr || instr.geo_lat == null || instr.geo_lng == null) return null;
+  return validCoord(instr.geo_lat, instr.geo_lng) ? { lat: Number(instr.geo_lat), lng: Number(instr.geo_lng) } : null;
+}
+function extraPoints(instr: any): MapPoint[] {
+  const raw = Array.isArray(instr?.map_points) ? instr.map_points : [];
+  return raw
+    .filter((p: any) => p && validCoord(p.lat, p.lng))
+    .map((p: any) => ({ label: String(p.label ?? "").trim() || "Точка", lat: Number(p.lat), lng: Number(p.lng) }))
+    .slice(0, 10);
+}
+/** Ссылка на точку в Яндекс Картах. Порядок в pt — долгота, широта. */
+function yandexMapUrl(lat: number, lng: number): string {
+  return `https://yandex.ru/maps/?pt=${lng},${lat}&z=18&l=map`;
+}
+/** Та же ссылка для вставки в HTML-атрибут href (амперсанды экранированы). */
+function yandexMapHref(lat: number, lng: number): string {
+  return yandexMapUrl(lat, lng).replace(/&/g, "&amp;");
+}
+
 function blockAddress(instr: any): string | null {
   if (!instr) return null;
   const parts: string[] = [];
-  if (instr.full_address)     parts.push(`📍 <b>Адрес</b>\n${htmlEscape(instr.full_address)}`);
+  const entrance = entrancePoint(instr);
+  const extras = extraPoints(instr);
+  const head: string[] = [];
+  if (instr.full_address) head.push(htmlEscape(instr.full_address));
+  if (entrance) head.push(`🗺 <a href="${yandexMapHref(entrance.lat, entrance.lng)}">Вход на Яндекс Картах</a>`);
+  if (head.length) parts.push(`📍 <b>Адрес</b>\n${head.join("\n")}`);
+  if (extras.length) {
+    parts.push(`📌 <b>Полезные точки</b>\n` +
+      extras.map((p) => `• <a href="${yandexMapHref(p.lat, p.lng)}">${htmlEscape(p.label)}</a>`).join("\n"));
+  }
   return parts.length ? parts.join("\n\n") : null;
+}
+
+/** Точка входа отдельным сообщением-геопозицией (после текста с адресом). */
+async function sendEntrancePin(to: Recipient, instr: any, session: Session | null = null): Promise<void> {
+  const p = entrancePoint(instr);
+  if (!p) return;
+  const r = await sendLocation(to, { lat: p.lat, lng: p.lng, title: "Вход в дом", address: instr?.full_address ?? "" });
+  if ((r as any)?.ok && session) await logMessage(session, "bot", "📍 Точка входа на карте", { kind: "location", lat: p.lat, lng: p.lng });
 }
 function blockCheckin(instr: any): string | null {
   if (!instr) return null;
@@ -924,6 +974,9 @@ function buildAiSystemPrompt(instr: any, stage: GuestStage | null = null): strin
   const facts: string[] = [];
   if (instr?.apartment_title)     facts.push(`Название квартиры: ${instr.apartment_title}`);
   if (instr?.full_address && !early) facts.push(`Полный адрес: ${instr.full_address}`);
+  const entranceGeo = early ? null : entrancePoint(instr);
+  if (entranceGeo) facts.push(`Вход в дом на Яндекс Картах: ${yandexMapUrl(entranceGeo.lat, entranceGeo.lng)}`);
+  if (!early) for (const p of extraPoints(instr)) facts.push(`Точка «${p.label}» на Яндекс Картах: ${yandexMapUrl(p.lat, p.lng)}`);
   if (instr?.checkin_from)        facts.push(`Заезд с: ${instr.checkin_from}`);
   if (instr?.checkin_instruction && !early) facts.push(`Как попасть в квартиру: ${instr.checkin_instruction}`);
   if (instr?.wifi_ssid && !early) facts.push(`Wi-Fi сеть: ${instr.wifi_ssid}`);
@@ -1363,6 +1416,7 @@ async function handleStart(to: Recipient, args: string, from: InboundEvent["from
   const st = await loadStage(session);
   const welcome = buildWelcomeMessage(fromName, withBookingTimes(instr, st), st.stage, st.begin);
   await send(to, welcome, guestKeyboard(settings?.guest_channel_url ?? null, Boolean((settings as any)?.tochka_enabled), session.booking_id, st.stage));
+  if (st.stage === "arrival" || st.stage === "stay") await sendEntrancePin(to, instr, session);
   // stage в журнале: если приветствие ушло в день заезда, утреннюю «информацию к заезду» не дублируем.
   await logMessage(session, "bot", welcome, { kind: "welcome", stage: st.stage, day: todayMsk() });
   await logEvent(session, "custom", { kind: "bot_started", channel: to.channel, chat_id: to.chatId, from: fromName });
@@ -1459,6 +1513,7 @@ async function handleRepeatStart(to: Recipient, session: Session, fromName: stri
     msg = `${hello}\n\nОсталось ${left.join(" и ")} — ссылки ниже.`;
   }
   await send(to, msg, kb);
+  if (!contractTodo && !payTodo && stage === "arrival") await sendEntrancePin(to, instr, session);
   await logMessage(session, "bot", msg, { kind: "welcome_back", stage, day: todayMsk() });
   await logEvent(session, "custom", { kind: "bot_reopened", channel: to.channel, chat_id: to.chatId, from: fromName });
 
@@ -1580,6 +1635,7 @@ async function handleCommand(to: Recipient, cmd: string, bookingIdFromCallback: 
   }
   await send(to, reply, guestKeyboard(settings?.guest_channel_url ?? null, Boolean((settings as any)?.tochka_enabled), session.booking_id, st.stage));
   await logMessage(session, "bot", reply, { kind: "command", cmd });
+  if ((cmd === "address" || cmd === "info") && !early) await sendEntrancePin(to, instr, session);
 }
 
 async function handleArrival(to: Recipient, from: InboundEvent["from"], kind: "arrived" | "leaving", bookingIdFromCallback: number | null = null) {
@@ -2269,6 +2325,7 @@ async function sendArrivalInfo(s: Session): Promise<boolean> {
   const r = await send(sessionRcpt(s), msg, kb);
   if (!(r as any)?.ok) return false;
   await logMessage(s, "bot", msg, { kind: "arrival_info", day: todayMsk() });
+  await sendEntrancePin(sessionRcpt(s), instr, s);
   return true;
 }
 

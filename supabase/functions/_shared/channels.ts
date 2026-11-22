@@ -552,6 +552,79 @@ export async function sendMessage(to: Recipient, html: string, opts: SendMessage
   }
 }
 
+export type GeoPoint = { lat: number; lng: number; title?: string; address?: string };
+
+/**
+ * Отправить точку на карте (геопозицию) отдельным сообщением.
+ * Telegram: sendVenue (с подписью и адресом) или sendLocation;
+ * MAX: вложение type=location; WhatsApp: сообщение type=location.
+ * По нажатию гость открывает точку в картах телефона.
+ */
+export async function sendLocation(to: Recipient, p: GeoPoint, profile: BotProfile = "default"): Promise<SendResult> {
+  if (!to?.chatId) return { ok: false, messageId: null, error: "no_chat_id" };
+  if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lng)) return { ok: false, messageId: null, error: "bad_point" };
+  if (!channelEnabled(to.channel, profile)) return { ok: false, messageId: null, error: "channel_disabled" };
+  const title = String(p.title ?? "").slice(0, 100);
+  const address = String(p.address ?? "").slice(0, 200);
+  try {
+    if (to.channel === "telegram") {
+      const venue = Boolean(title);
+      const payload: Record<string, any> = { chat_id: to.chatId, latitude: p.lat, longitude: p.lng };
+      if (venue) { payload.title = title; payload.address = address || " "; }
+      const r = await fetch(`https://api.telegram.org/bot${tgTokenFor(profile)}/${venue ? "sendVenue" : "sendLocation"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!data?.ok) {
+        console.error("[channels/telegram] sendLocation:", JSON.stringify(data).slice(0, 500));
+        return { ok: false, messageId: null, error: "telegram_send_failed" };
+      }
+      return { ok: true, messageId: data?.result?.message_id != null ? String(data.result.message_id) : null };
+    }
+    if (to.channel === "max") {
+      const url = new URL("/messages", MAX_API);
+      url.searchParams.set("chat_id", to.chatId);
+      const body: Record<string, any> = {
+        text: title ? `📍 ${title}` : "📍",
+        attachments: [{ type: "location", latitude: p.lat, longitude: p.lng }],
+      };
+      const r = await fetchRu(url.href, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: maxTokenFor(profile) },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.status !== 200) {
+        console.error("[channels/max] sendLocation:", r.status, JSON.stringify(data).slice(0, 500));
+        return { ok: false, messageId: null, error: "max_send_failed" };
+      }
+      return { ok: true, messageId: data?.message?.body?.mid ? String(data.message.body.mid) : null };
+    }
+    if (to.channel === "whatsapp") {
+      const location: Record<string, any> = { latitude: p.lat, longitude: p.lng };
+      if (title) location.name = title;
+      if (address) location.address = address;
+      const r = await fetch(`https://graph.facebook.com/${WA_VERSION}/${WA_PHONE_ID}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${WA_TOKEN}` },
+        body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waPhone(to.chatId), type: "location", location }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        console.error("[channels/whatsapp] sendLocation:", r.status, JSON.stringify(data).slice(0, 500));
+        return { ok: false, messageId: null, error: "whatsapp_send_failed" };
+      }
+      return { ok: true, messageId: data?.messages?.[0]?.id ?? null };
+    }
+    return { ok: false, messageId: null, error: "unknown_channel" };
+  } catch (e) {
+    console.error(`[channels] исключение при отправке точки в ${to.channel}:`, e);
+    return { ok: false, messageId: null, error: "send_exception" };
+  }
+}
+
 /** Погасить индикатор загрузки на нажатой кнопке. Для WhatsApp не требуется. */
 export async function answerCallback(channel: ChannelId, callbackId: string, text = "", profile: BotProfile = "default"): Promise<void> {
   if (!callbackId) return;
