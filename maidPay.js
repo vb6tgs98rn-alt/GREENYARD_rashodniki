@@ -31,6 +31,7 @@
 
 import { getSupabaseClient, requireUser } from './supabase-client.js';
 import { openModal, closeModal, setStatus } from './render.js';
+import { fetchStays } from './stay.js';
 
 const sb = () => getSupabaseClient();
 
@@ -173,6 +174,7 @@ const W = {
   payoutItems: new Map(),
   month: 'all',
   realtyIds: [],
+  stays: new Map(),
 };
 
 let _onChange = null;
@@ -242,6 +244,7 @@ async function reloadWork(selectAll = false) {
   W.apts = apartmentMap();
   W.payouts = payouts.data || [];
   W.payoutItems = new Map();
+  W.stays = await fetchStays(all.map(c => c.booking_id));
   const ids = new Set(W.rows.map(r => r.id));
   if (selectAll) W.selected = new Set(ids);
   else W.selected = new Set([...W.selected].filter(id => ids.has(id)));
@@ -249,6 +252,10 @@ async function reloadWork(selectAll = false) {
   all.forEach(c => c.realty_id != null && rids.add(String(c.realty_id)));
   W.realtyIds = [...rids];
   render();
+}
+
+function stayOf(c) {
+  return c?.booking_id != null ? (W.stays.get(String(c.booking_id)) || '') : '';
 }
 
 function aptName(c) {
@@ -289,7 +296,7 @@ function renderDue() {
       parts.push(`<div class="mw-row" data-mw-row="${esc(c.id)}">
           <input type="checkbox" data-mw-sel="${esc(c.id)}" ${W.selected.has(c.id) ? 'checked' : ''} aria-label="Включить в выплату" />
           <span class="mw-when">${ddmm(c.scheduled_date)}</span>
-          <span class="mw-what"><span class="mw-apt">${esc(aptName(c))}</span>${c.booking_id ? `<span class="small muted">бронь #${esc(c.booking_id)}</span>` : ''}</span>
+          <span class="mw-what"><span class="mw-apt">${esc(aptName(c))}</span>${stayOf(c) ? `<span class="small muted">проживание <span class="mw-nowrap">${esc(stayOf(c))}</span></span>` : ''}</span>
           <span class="mw-sum">
             <input type="number" min="0" step="50" inputmode="numeric" data-mw-amount="${esc(c.id)}" value="${amount == null ? '' : esc(amount)}" placeholder="цена?" class="${amount == null ? 'mw-noprice' : ''}" aria-label="Сумма за уборку" />
             ${manual ? `<button type="button" class="mw-reset" data-mw-reset="${esc(c.id)}" title="Вернуть цену${rate != null ? ' ' + rub(rate) : ''}">изменено ↺</button>` : ''}
@@ -303,7 +310,7 @@ function renderDue() {
       parts.push(`<div class="mw-row mw-row--open">
           <span></span>
           <span class="mw-when">${ddmm(c.scheduled_date)}</span>
-          <span class="mw-what"><span class="mw-apt">${esc(aptName(c))}</span><span class="small muted">${c.status === 'on_site' ? 'на месте' : 'назначена'}${c.booking_id ? ` · бронь #${esc(c.booking_id)}` : ''}</span></span>
+          <span class="mw-what"><span class="mw-apt">${esc(aptName(c))}</span><span class="small muted">${c.status === 'on_site' ? 'на месте' : 'назначена'}${stayOf(c) ? ` · проживание <span class="mw-nowrap">${esc(stayOf(c))}</span>` : ''}</span></span>
           <span class="mw-sum"><button type="button" class="btn btn-secondary btn-sm" data-mw-done="${esc(c.id)}">Выполнена</button></span>
         </div>`);
     }
@@ -481,11 +488,13 @@ async function loadPayoutItems(id) {
       .eq('payout_id', id)
       .order('scheduled_date', { ascending: true });
     if (error) { box.innerHTML = `<span class="small mw-err">${esc(error.message)}</span>`; return; }
+    const extra = await fetchStays((data || []).map(c => c.booking_id));
+    extra.forEach((v, k) => W.stays.set(k, v));
     W.payoutItems.set(id, data || []);
   }
   const items = W.payoutItems.get(id);
   box.innerHTML = items.length
-    ? items.map(c => `<div class="mw-item"><span class="mw-when">${ddmm(c.scheduled_date)}</span><span class="mw-what">${esc(aptName(c))}${c.booking_id ? ` <span class="small muted">#${esc(c.booking_id)}</span>` : ''}</span><span class="mw-sum">${rub(c.paid_amount)}</span></div>`).join('')
+    ? items.map(c => `<div class="mw-item"><span class="mw-when">${ddmm(c.scheduled_date)}</span><span class="mw-what">${esc(aptName(c))}${stayOf(c) ? ` <span class="small muted">проживание <span class="mw-nowrap">${esc(stayOf(c))}</span></span>` : ''}</span><span class="mw-sum">${rub(c.paid_amount)}</span></div>`).join('')
     : '<span class="small muted">Уборок нет</span>';
 }
 

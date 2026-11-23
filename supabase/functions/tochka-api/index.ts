@@ -62,6 +62,7 @@ import {
   syncDeposit,
 } from "../_shared/tochka_deposit.ts";
 import { htmlEscape, sendMessage } from "../_shared/channels.ts";
+import { stayTextById } from "../_shared/stay.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -408,7 +409,7 @@ function depositHooks(sb: any) {
       await notifyManager(
         sb,
         d.user_id,
-        `🔒 Гость внёс залог: <b>${htmlEscape(rub(d.amount))} ₽</b>\nБронь: <code>${htmlEscape(String(d.booking_id))}</code>\n` +
+        `🔒 Гость внёс залог: <b>${htmlEscape(rub(d.amount))} ₽</b>\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}\n` +
           `Деньги заморожены на ${HOLD_DAYS} дней.`,
       );
     },
@@ -417,22 +418,22 @@ function depositHooks(sb: any) {
       const pen = d.penalty_amount != null ? Number(d.penalty_amount) : Number(d.amount);
       const text = rest > 0
         ? `💸 Штраф <b>${htmlEscape(rub(pen))} ₽</b> удержан из залога ${htmlEscape(rub(d.amount))} ₽.\n` +
-          `Остаток ${htmlEscape(rub(rest))} ₽ возвращается гостю.\nБронь: <code>${htmlEscape(String(d.booking_id))}</code>`
-        : `💸 Залог <b>${htmlEscape(rub(d.amount))} ₽</b> списан на расчётный счёт.\nБронь: <code>${htmlEscape(String(d.booking_id))}</code>`;
+          `Остаток ${htmlEscape(rub(rest))} ₽ возвращается гостю.\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}`
+        : `💸 Залог <b>${htmlEscape(rub(d.amount))} ₽</b> списан на расчётный счёт.\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}`;
       await notifyManager(sb, d.user_id, text);
     },
     onRefund: async (d: any, ok: boolean) => {
       const rest = htmlEscape(rub(Number(d.refund_amount || 0)));
-      const bk = htmlEscape(String(d.booking_id));
+      const bk = htmlEscape(await stayTextById(sb, d.booking_id, d.user_id));
       await notifyManager(
         sb,
         d.user_id,
         ok
           ? `↩️ Банк принял возврат остатка залога гостю: <b>${rest} ₽</b>.\n` +
-            `На карту деньги придут обычно за 3–7 дней (до 30).\nБронь: <code>${bk}</code>`
+            `На карту деньги придут обычно за 3–7 дней (до 30).\n📅 ${bk}`
           : `⚠️ Не удалось вернуть гостю остаток залога <b>${rest} ₽</b>.\n` +
             `Штраф уже списан. Проверьте операцию в интернет-банке Точки и при необходимости оформите возврат там.\n` +
-            `Бронь: <code>${bk}</code>`,
+            `📅 ${bk}`,
       );
     },
   };
@@ -626,7 +627,7 @@ async function markPaid(sb: any, payment: any, source: string): Promise<void> {
   await notifyManager(
     sb,
     payment.user_id,
-    `💰 Гость оплатил проживание: <b>${htmlEscape(sum)} ₽</b>\nБронь: <code>${htmlEscape(String(payment.booking_id))}</code>`,
+    `💰 Гость оплатил проживание: <b>${htmlEscape(sum)} ₽</b>\n📅 ${await stayTextById(sb, payment.booking_id, payment.user_id)}`,
   );
   console.log(`[tochka] платёж ${payment.id} оплачен (${source})`);
 }

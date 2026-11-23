@@ -1034,7 +1034,7 @@ function renderRcIntegration(state) {
         const label = rcStatusLabelText(row.action, row.status, row.error_text);
         const ok = !row.error_text || row.error_text === 'skipped_request_status';
         const color = ok ? 'var(--color-text)' : 'var(--color-error)';
-        const idStr = row.booking_id ? ` <span class="small" style="color:var(--color-text-muted)">#${row.booking_id}</span>` : '';
+        const idStr = row.stay ? ` <span class="small" style="color:var(--color-text-muted)">· проживание ${row.stay}</span>` : '';
         return `<div class="rc-log-row" style="display:flex;justify-content:space-between;gap:.5rem;padding:.4rem 0;border-bottom:1px dashed var(--color-border)"><div style="color:${color}">${label}${idStr}</div><div class="small" style="color:var(--color-text-muted)">${when}</div></div>`;
       }).join('');
     }

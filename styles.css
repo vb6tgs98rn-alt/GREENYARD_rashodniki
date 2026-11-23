@@ -1321,3 +1321,4 @@ input[type=checkbox],input[type=radio]{width:auto;flex:0 0 auto;padding:0;margin
   .mw-tab{ padding:.5rem .3rem; font-size:var(--text-xs, .8rem); }
   #maidWorkModal .mw-modal{ max-height:96dvh; }
 }
+.mw-nowrap{ white-space:nowrap; }

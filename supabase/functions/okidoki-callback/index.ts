@@ -13,6 +13,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { type ChannelId, isChannel, type Recipient, sendMessage } from "../_shared/channels.ts";
+import { stayText } from "../_shared/stay.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
   // Ищем бронь
   const { data: bk } = await supa
     .from("rc_bookings")
-    .select("user_id, booking_id, apartment_title, client_fio, okidoki_link")
+    .select("user_id, booking_id, apartment_title, client_fio, okidoki_link, begin_date, end_date")
     .eq("booking_id", Number(external_id))
     .maybeSingle();
 
@@ -85,7 +86,7 @@ Deno.serve(async (req) => {
     else if (status_internal === 1) icon = "📨";
     const text =
       `${icon} <b>Договор ${status_name.toLowerCase()}</b>\n` +
-      `Бронь #${bk.booking_id}\n` +
+      `📅 ${stayText(bk.begin_date, bk.end_date)}\n` +
       `${bk.apartment_title || ""}\n` +
       `Гость: ${bk.client_fio || "—"}` +
       (bk.okidoki_link ? `\n<a href="${bk.okidoki_link}">Открыть договор</a>` : "");

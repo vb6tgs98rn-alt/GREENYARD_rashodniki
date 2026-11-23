@@ -49,6 +49,7 @@ import {
   todayMsk,
 } from "../_shared/tochka_deposit.ts";
 import { cleaningAddress, cleaningGuestTimes, placeLines } from "../_shared/cleaning_address.ts";
+import { stayTextById } from "../_shared/stay.ts";
 import {
   bookingIdFromNotice,
   CANCEL_IGNORE_CMD,
@@ -605,6 +606,11 @@ async function findMaidByInviteToken(token: string): Promise<Maid | null> {
     .eq("invite_token", token)
     .maybeSingle();
   return (data as Maid) || null;
+}
+
+/** Даты проживания брони гостя для уведомлений менеджеру (вместо номера брони). */
+function stayOf(session: { booking_id: unknown; user_id: string }): Promise<string> {
+  return stayTextById(svc(), session.booking_id, session.user_id);
 }
 
 function fmtDateShort(iso: string | null): string {
@@ -1198,7 +1204,7 @@ async function maybeCreateContract(session: Session): Promise<string | null> {
     let data: any; try { data = JSON.parse(text); } catch { data = text; }
     if (!r.ok) {
       console.error("[bot] okidoki contract error:", r.status, text);
-      await notifyManager(session.user_id, `❌ Не удалось создать договор гостю (бронь <code>${session.booking_id}</code>): ${htmlEscape(String(data?.error || data || r.status))}`);
+      await notifyManager(session.user_id, `❌ Не удалось создать договор гостю (${await stayOf(session)}): ${htmlEscape(String(data?.error || data || r.status))}`);
       return null;
     }
     const link = data?.link || "";
@@ -1218,7 +1224,7 @@ async function maybeCreateContract(session: Session): Promise<string | null> {
       const sentKeywords = entities.map((e) => `• ${htmlEscape(e.keyword)}: <code>${htmlEscape(e.value)}</code>`).join("\n");
       await notifyManager(
         session.user_id,
-        `⚠️ Договор по брони <code>${session.booking_id}</code> создан, но остался в статусе «Черновик».\n\nЭто значит, что keyword’ы, которые мы отправили, <b>не совпали</b> с названиями полей в шаблоне Okidoki, или в шаблоне остались незаполненные обязательные поля (например список «Описание и адрес квартиры»).\n\n<b>Что делать:</b>\n1) Откройте договор, посмотрите, какие поля остались пустыми.\n2) Сверьте точные названия полей в шаблоне (какой там регистр, пробелы) — если в шаблоне название другое (например «цена в сутки», а не «Цена в сутки») — сообщите в поддержку.\n3) Сейчас мы слали keyword’ы <b>с заглавной буквы</b> — как в видимых метках полей в Okidoki.\n\n<b>Передано:</b>\n${sentKeywords}\n\n<a href="${link}">Открыть черновик</a>`,
+        `⚠️ Договор (${await stayOf(session)}) создан, но остался в статусе «Черновик».\n\nЭто значит, что keyword’ы, которые мы отправили, <b>не совпали</b> с названиями полей в шаблоне Okidoki, или в шаблоне остались незаполненные обязательные поля (например список «Описание и адрес квартиры»).\n\n<b>Что делать:</b>\n1) Откройте договор, посмотрите, какие поля остались пустыми.\n2) Сверьте точные названия полей в шаблоне (какой там регистр, пробелы) — если в шаблоне название другое (например «цена в сутки», а не «Цена в сутки») — сообщите в поддержку.\n3) Сейчас мы слали keyword’ы <b>с заглавной буквы</b> — как в видимых метках полей в Okidoki.\n\n<b>Передано:</b>\n${sentKeywords}\n\n<a href="${link}">Открыть черновик</a>`,
       );
       return null;
     }
@@ -1248,7 +1254,7 @@ async function sendPaymentLink(to: Recipient, session: Session, silent: boolean)
   } catch (e) {
     console.error("[bot] ensureBookingPayment:", (e as Error).message);
     if (!silent) await send(to, "Не получилось подготовить оплату. Менеджер уже знает и свяжется с вами.");
-    await notifyManager(session.user_id, `❌ Не удалось создать оплату по брони <code>${htmlEscape(String(session.booking_id))}</code>: ${htmlEscape(String((e as Error).message).slice(0, 300))}`);
+    await notifyManager(session.user_id, `❌ Не удалось создать оплату (${await stayOf(session)}): ${htmlEscape(String((e as Error).message).slice(0, 300))}`);
     return;
   }
 
@@ -1271,7 +1277,7 @@ async function sendPaymentLink(to: Recipient, session: Session, silent: boolean)
   }
   if (res.kind === "error") {
     if (!silent) await send(to, "Не получилось подготовить оплату. Менеджер уже знает и свяжется с вами.");
-    await notifyManager(session.user_id, `❌ Оплата по брони <code>${htmlEscape(String(session.booking_id))}</code> не создана: ${htmlEscape(String(res.reason || "").slice(0, 300))}`);
+    await notifyManager(session.user_id, `❌ Оплата (${await stayOf(session)}) не создана: ${htmlEscape(String(res.reason || "").slice(0, 300))}`);
     return;
   }
 
@@ -1290,7 +1296,7 @@ async function sendPaymentLink(to: Recipient, session: Session, silent: boolean)
       .eq("id", res.paymentId);
   }
   const sum = res.amount.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  await notifyManager(session.user_id, `💳 Гостю отправлена оплата на <b>${htmlEscape(sum)} ₽</b> (бронь <code>${htmlEscape(String(session.booking_id))}</code>).`);
+  await notifyManager(session.user_id, `💳 Гостю отправлена оплата на <b>${htmlEscape(sum)} ₽</b> (${await stayOf(session)}).`);
 }
 
 /**
@@ -1309,7 +1315,7 @@ async function sendDepositLink(to: Recipient, session: Session, source: "bot" | 
   }
   if (res.kind === "no_amount" || res.kind === "disabled" || res.kind === "already_held") return false;
   if (res.kind === "error") {
-    await notifyManager(session.user_id, `❌ Залог по брони <code>${htmlEscape(String(session.booking_id))}</code> не создан: ${htmlEscape(String(res.reason || "").slice(0, 300))}`);
+    await notifyManager(session.user_id, `❌ Залог (${await stayOf(session)}) не создан: ${htmlEscape(String(res.reason || "").slice(0, 300))}`);
     return false;
   }
   const msg = depositMessage(res, htmlEscape);
@@ -1321,7 +1327,7 @@ async function sendDepositLink(to: Recipient, session: Session, source: "bot" | 
     await sb.from("booking_deposits").update({ sent_at: new Date().toISOString() }).eq("id", res.depositId);
   }
   const sum = res.amount.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  await notifyManager(session.user_id, `🔒 Гостю отправлена ссылка на залог <b>${htmlEscape(sum)} ₽</b> (бронь <code>${htmlEscape(String(session.booking_id))}</code>).`);
+  await notifyManager(session.user_id, `🔒 Гостю отправлена ссылка на залог <b>${htmlEscape(sum)} ₽</b> (${await stayOf(session)}).`);
   return true;
 }
 
@@ -1360,7 +1366,7 @@ async function maybeSendDepositOnStart(to: Recipient, session: Session): Promise
   if (!amount || !(ms as any)?.tochka_enabled) return;
   await notifyManager(
     session.user_id,
-    `⚠️ Залог по брони <code>${htmlEscape(String(session.booking_id))}</code> не отправлен автоматически: ` +
+    `⚠️ Залог (${await stayOf(session)}) не отправлен автоматически: ` +
       `до выезда больше ${AUTO_MAX_DAYS} дней, а холд держится ${HOLD_DAYS} дней. ` +
       `При необходимости отправьте ссылку вручную в разделе «Брони».`,
   );
@@ -1420,7 +1426,7 @@ async function handleStart(to: Recipient, args: string, from: InboundEvent["from
   // stage в журнале: если приветствие ушло в день заезда, утреннюю «информацию к заезду» не дублируем.
   await logMessage(session, "bot", welcome, { kind: "welcome", stage: st.stage, day: todayMsk() });
   await logEvent(session, "custom", { kind: "bot_started", channel: to.channel, chat_id: to.chatId, from: fromName });
-  await notifyManager(session.user_id, `🟢 Гость <b>${htmlEscape(fromName || "—")}</b> запустил бота (${CHANNEL_TITLE[to.channel]}).\nБронь: <code>${session.booking_id}</code>`);
+  await notifyManager(session.user_id, `🟢 Гость <b>${htmlEscape(fromName || "—")}</b> запустил бота (${CHANNEL_TITLE[to.channel]}).\n📅 ${await stayOf(session)}`);
 
   // Автосоздание договора Okidoki (если включено)
   try {
@@ -1429,7 +1435,7 @@ async function handleStart(to: Recipient, args: string, from: InboundEvent["from
       const msg = `📄 <b>Договор аренды</b>\n\nДля вашего заселения подготовлен договор. Пожалуйста, ознакомьтесь и подпишите по ссылке:\n${htmlEscape(link)}\n\nПосле подписания менеджер получит уведомление и подтвердит вашу бронь.`;
       await sendMessage(to, msg, { preview: true });
       await logMessage(session, "bot", msg, { kind: "okidoki_link", link });
-      await notifyManager(session.user_id, `📄 Гостю отправлена ссылка на договор (бронь <code>${session.booking_id}</code>).`);
+      await notifyManager(session.user_id, `📄 Гостю отправлена ссылка на договор (${await stayOf(session)}).`);
     }
   } catch (e) {
     console.error("[bot] maybeCreateContract failed:", e);
@@ -1525,7 +1531,7 @@ async function handleRepeatStart(to: Recipient, session: Session, fromName: stri
         const c = `📄 <b>Договор аренды</b> ещё не подписан. Подпишите, пожалуйста, по ссылке:\n${htmlEscape(link)}`;
         await sendMessage(to, c, { preview: true });
         await logMessage(session, "bot", c, { kind: "okidoki_link", link });
-        if (!hadLink) await notifyManager(session.user_id, `📄 Гостю отправлена ссылка на договор (бронь <code>${session.booking_id}</code>).`);
+        if (!hadLink) await notifyManager(session.user_id, `📄 Гостю отправлена ссылка на договор (${await stayOf(session)}).`);
       }
     } catch (e) {
       console.error("[bot] repeat start contract failed:", e);
@@ -1617,7 +1623,7 @@ async function handleCommand(to: Recipient, cmd: string, bookingIdFromCallback: 
       const fromName = [session.tg_first_name, session.tg_last_name].filter(Boolean).join(" ") || session.tg_username || "Гость";
       await notifyManager(
         session.user_id,
-        `📅 <b>Гость хочет продлить проживание</b>\n${htmlEscape(instr?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\nБронь: <code>${session.booking_id}</code>${st.end ? `, выезд ${ddmm(st.end)}` : ""}\n\n` +
+        `📅 <b>Гость хочет продлить проживание</b>\n${htmlEscape(instr?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\n📅 ${await stayOf(session)}\n\n` +
           `Проверьте, свободна ли квартира, и ответьте гостю в приложении: <a href="${APP_URL}">открыть приложение</a>.`,
       );
       reply = "Передал менеджеру, что вы хотите продлить проживание. Он проверит, свободна ли квартира, и напишет вам здесь. На сколько суток хотите продлить? Можете написать сюда.";
@@ -1672,7 +1678,7 @@ async function handleArrival(to: Recipient, from: InboundEvent["from"], kind: "a
         checkin_ask_due_at: new Date(now + CHECKIN_ASK_DELAY_MS).toISOString(),
       }).eq("id", session.id);
     }
-    await notifyManager(session.user_id, `✅ Гость <b>${htmlEscape(fromName || "—")}</b> сообщил о заселении.\nБронь: <code>${session.booking_id}</code>`, "notify_on_checkin");
+    await notifyManager(session.user_id, `✅ Гость <b>${htmlEscape(fromName || "—")}</b> сообщил о заселении.\n📅 ${await stayOf(session)}`, "notify_on_checkin");
   } else {
     // Горничную предупреждаем один раз — при первом нажатии «Я уезжаю».
     const maidTold = !session.left_at ? await notifyMaidGuestLeft(session) : false;
@@ -1685,7 +1691,7 @@ async function handleArrival(to: Recipient, from: InboundEvent["from"], kind: "a
     if (!session.left_at) {
       await svc().from("guest_sessions").update({ left_at: new Date().toISOString() }).eq("id", session.id);
     }
-    await notifyManager(session.user_id, `👋 Гость <b>${htmlEscape(fromName || "—")}</b> сообщил, что уезжает.\nБронь: <code>${session.booking_id}</code>`, "notify_on_checkout");
+    await notifyManager(session.user_id, `👋 Гость <b>${htmlEscape(fromName || "—")}</b> сообщил, что уезжает.\n📅 ${await stayOf(session)}`, "notify_on_checkout");
   }
 }
 
@@ -1871,7 +1877,7 @@ const AI_DUNNO_RE = /не знаю|не могу (точно )?(ответить
 async function callManagerForGuest(session: Session, fromName: string, question: string, partial: string) {
   await notifyManager(
     session.user_id,
-    `🙋 <b>Гость ждёт ответа!</b>\n<b>${htmlEscape(fromName)}</b> (бронь <code>${session.booking_id}</code>) спросил(а):\n\n${htmlEscape(question)}\n\n` +
+    `🙋 <b>Гость ждёт ответа!</b>\n<b>${htmlEscape(fromName)}</b> (${await stayOf(session)}) спросил(а):\n\n${htmlEscape(question)}\n\n` +
       (partial ? `<i>ИИ ответил только частично:</i>\n${htmlEscape(partial.slice(0, 800))}\n\n` : `ИИ не знает ответа. `) +
       `Пожалуйста, ответьте гостю как можно скорее в приложении (раздел с перепиской гостей): <a href="${APP_URL}">открыть приложение</a>.\n` +
       `Гостю уже сказали, что вы скоро ответите.`,
@@ -2044,7 +2050,7 @@ async function handleFreeText(to: Recipient, from: InboundEvent["from"], text: s
       // Ответ модели — обычный текст: разметку не интерпретируем.
       await sendMessage(to, outText, { buttons: kbMini, plain: true });
       await logMessage(session, "bot", outText, { kind: "ai_reply", model: usedModel });
-      await notifyManager(session.user_id, `🤖 <b>${htmlEscape(fromName)}</b> (бронь <code>${session.booking_id}</code>) — вопрос:\n${htmlEscape(text)}\n\n<i>AI-ответ гостю:</i>\n${htmlEscape(outText)}`, "notify_on_inbound");
+      await notifyManager(session.user_id, `🤖 <b>${htmlEscape(fromName)}</b> (${await stayOf(session)}) — вопрос:\n${htmlEscape(text)}\n\n<i>AI-ответ гостю:</i>\n${htmlEscape(outText)}`, "notify_on_inbound");
       return;
     }
     console.warn("[bot] AI включён, но вызов не удался — передаём сообщение менеджеру");
@@ -2064,7 +2070,7 @@ async function handleFreeText(to: Recipient, from: InboundEvent["from"], text: s
     await send(to, reply, kbMini);
     await logMessage(session, "bot", reply, { kind: "ack" });
   }
-  await notifyManager(session.user_id, `💬 <b>${htmlEscape(fromName)}</b> (бронь <code>${session.booking_id}</code>):\n\n${htmlEscape(text)}`, "notify_on_inbound");
+  await notifyManager(session.user_id, `💬 <b>${htmlEscape(fromName)}</b> (${await stayOf(session)}):\n\n${htmlEscape(text)}`, "notify_on_inbound");
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2207,7 +2213,7 @@ async function handleRating(to: Recipient, from: InboundEvent["from"], rating: n
   const fromName = [from?.firstName, from?.lastName].filter(Boolean).join(" ") || guestNameOf(session, bk);
   await notifyManager(
     session.user_id,
-    `${rating < 5 ? "⚠️" : "⭐"} Оценка гостя: <b>${rating} из 5</b>\n${htmlEscape(bk?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\nБронь: <code>${session.booking_id}</code>` +
+    `${rating < 5 ? "⚠️" : "⭐"} Оценка гостя: <b>${rating} из 5</b>\n${htmlEscape(bk?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\n📅 ${await stayOf(session)}` +
       (rating < 5 ? "\n\nПопросил гостя рассказать, что не понравилось." : ""),
   );
 }
@@ -2235,7 +2241,7 @@ async function handleFeedbackAnswer(to: Recipient, session: Session, fromName: s
 
   let reply: string;
   let notice: string;
-  const head = `${htmlEscape(bk?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\nБронь: <code>${session.booking_id}</code>`;
+  const head = `${htmlEscape(bk?.apartment_title || "")}\nГость: ${htmlEscape(fromName)}\n📅 ${await stayOf(session)}`;
   if (kind === "problem") {
     // Кнопка «Сообщить о проблеме»: в отзывы не пишем, сразу зовём менеджера.
     reply = "Спасибо! Я передал проблему менеджеру — он скоро ответит. Фото или видео можно прислать сюда же.";
@@ -2554,7 +2560,7 @@ async function handleCancelReasonReply(to: Recipient, bookingId: number, text: s
     await send(to, "Не удалось сохранить причину, попробуйте ещё раз.");
     return true;
   }
-  await send(to, `Причина отмены записана (бронь №${bookingId}):\n${htmlEscape(reason)}`);
+  await send(to, `Причина отмены записана (${await stayTextById(svc(), bookingId)}):\n${htmlEscape(reason)}`);
   return true;
 }
 
@@ -2586,7 +2592,7 @@ async function handleCancelReasonStart(to: Recipient, bookingId: number): Promis
     await send(to, "Не удалось начать ввод причины, попробуйте ещё раз.");
     return true;
   }
-  await send(to, `✍️ Напишите причину отмены брони №${bookingId} одним сообщением.`);
+  await send(to, `✍️ Напишите причину отмены брони (${await stayTextById(svc(), bookingId)}) одним сообщением.`);
   return true;
 }
 
@@ -2753,7 +2759,7 @@ async function handleGuestMedia(ev: InboundEvent, to: Recipient) {
   if ((settings as any)?.notify_on_inbound !== false) {
     const fromName = [ev.from?.firstName, ev.from?.lastName].filter(Boolean).join(" ") || ev.from?.username || "Гость";
     const link = media.url ? `\n<a href="${media.url}">Открыть ${label}</a>` : "";
-    const header = `📷 <b>${htmlEscape(fromName)}</b> (бронь <code>${session.booking_id}</code>) прислал(а) ${label}` +
+    const header = `📷 <b>${htmlEscape(fromName)}</b> (${await stayOf(session)}) прислал(а) ${label}` +
       (caption ? `:\n\n${htmlEscape(caption)}` : ".");
     await Promise.all(managerRecipients(settings).map(async (m) => {
       try {

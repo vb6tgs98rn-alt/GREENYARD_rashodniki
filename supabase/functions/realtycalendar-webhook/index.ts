@@ -30,6 +30,7 @@ import {
 import { ensureBookingPayment, paymentMessage } from "../_shared/tochka_booking.ts";
 import { cleaningAddress, cleaningGuestTimes, placeLines } from "../_shared/cleaning_address.ts";
 import { cancelNoticeHtml, objectName, cancelKeyboard } from "../_shared/cancel_report.ts";
+import { stayText, stayTextById } from "../_shared/stay.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -294,7 +295,7 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
 
       await sendManagerAll(
         ms,
-        `📅 Уборка по брони <code>${bookingIdStr}</code> перенесена: ${fmtDate(oldDate)} → ${fmtDate(booking.end_date)} (${htmlEscape(booking.apartment_title || "")}).\n` +
+        `📅 Уборка (${stayText(booking.begin_date, booking.end_date)}) перенесена: ${fmtDate(oldDate)} → ${fmtDate(booking.end_date)} (${htmlEscape(booking.apartment_title || "")}).\n` +
         (asked.length
           ? `Запрос на подтверждение отправлен: ${htmlEscape(asked.join(", "))}.`
           : `⚠️ Горничным не отправлено — назначьте вручную.`)
@@ -339,7 +340,7 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
     // Нет закреплённой горничной — уведомляем менеджера
     await sendManagerAll(
       ms,
-      `⚠️ Новая бронь <code>${bookingIdStr}</code> — <b>${htmlEscape(booking.apartment_title || "")}</b>, выселение ${fmtDate(booking.end_date)}.\nЗа этой квартирой не закреплена ни одна горничная. Назначьте вручную в приложении.`
+      `⚠️ Новая бронь (${stayText(booking.begin_date, booking.end_date)}) — <b>${htmlEscape(booking.apartment_title || "")}</b>, выселение ${fmtDate(booking.end_date)}.\nЗа этой квартирой не закреплена ни одна горничная. Назначьте вручную в приложении.`
     );
     return;
   }
@@ -407,7 +408,7 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
     const maidNames = (maids || []).filter(m => offered.includes(m.id)).map(m => m.name).join(", ");
     await sendManagerAll(
       ms,
-      `🧹 Уборка по брони <code>${bookingIdStr}</code> — <b>${htmlEscape(booking.apartment_title || "")}</b>, ${fmtDate(booking.end_date)}. ` +
+      `🧹 Уборка (${stayText(booking.begin_date, booking.end_date)}) — <b>${htmlEscape(booking.apartment_title || "")}</b>, ${fmtDate(booking.end_date)}. ` +
       (maidNames
         ? `Отправлено горничным: ${htmlEscape(maidNames)}.`
         : `⚠️ Горничным не отправлено — они не подключены к боту. Назначьте вручную.`)
@@ -460,7 +461,7 @@ async function cancelCleaning(userId: string, bookingId: number) {
     .maybeSingle();
   await sendManagerAll(
     ms,
-    `❌ Уборка по брони <code>${bookingIdStr}</code> отменена (${htmlEscape(cleaning.apartment_title || "")}, ${fmtDate(cleaning.scheduled_date)}).`
+    `❌ Уборка (${await stayTextById(admin, bookingIdStr, userId)}) отменена (${htmlEscape(cleaning.apartment_title || "")}, ${fmtDate(cleaning.scheduled_date)}).`
   );
 }
 

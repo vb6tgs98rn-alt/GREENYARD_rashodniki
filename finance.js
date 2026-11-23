@@ -11,6 +11,7 @@ import { currentApartment, findApartmentById, getDisplayApartmentName, getState,
 import { getSupabaseClient, requireUser } from './supabase-client.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getRcBookingsCached } from './api.js';
+import { stayRange } from './stay.js';
 
 export const FINANCE_TYPES = { income: 'income', expense: 'expense' };
 
@@ -512,7 +513,7 @@ export function applyRealtyCalendarBookings(bookings = []) {
       // В заголовке — только имя гостя (если есть) и даты заселения.
       const range = formatRange(b.begin_date, b.end_date);
       const guest = b.client_fio ? ` · ${b.client_fio}` : '';
-      const title = range ? `${range}${guest}` : `Бронь #${b.booking_id}${guest}`;
+      const title = range ? `${range}${guest}` : `Бронь без дат${guest}`;
       // Пользователь просил не показывать подробности в фин учёте.
       const notes = '';
 
@@ -576,14 +577,14 @@ export function applyRealtyCalendarBookings(bookings = []) {
           apartmentId: apartment.id,
           type: FINANCE_TYPES.expense,
           category: 'Уборка',
-          title: `Уборка после брони #${b.booking_id}`,
+          title: stayRange(b.begin_date, b.end_date) ? `Уборка · проживание ${stayRange(b.begin_date, b.end_date)}` : 'Уборка',
           amount: cleaningPrice,
           netAmount: cleaningPrice,
           currency: 'RUB',
           date: cleaningDate,
           source: 'realtycalendar',
           status: 'planned',
-          notes: `Автоматический расход. Связан с бронью #${b.booking_id}.`,
+          notes: stayRange(b.begin_date, b.end_date) ? `Автоматический расход после проживания ${stayRange(b.begin_date, b.end_date)}.` : 'Автоматический расход.',
           externalBookingId: cleaningId,
           meta: { booking_id: b.booking_id, kind: 'cleaning' },
         };

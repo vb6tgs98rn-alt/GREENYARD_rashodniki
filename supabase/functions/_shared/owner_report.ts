@@ -2,6 +2,7 @@
  * Green Yard / Расходники — проприетарное ПО.
  * Copyright (c) 2026 Гусейнов Давид. Все права защищены.
  */
+import { stayRange } from "./stay.ts";
 // =============================================================================
 // owner_report.ts — расчёт и вёрстка PDF-отчёта по квартире за цикл оплаты.
 // =============================================================================
@@ -222,6 +223,10 @@ export function computeReport(state: any, bookings: any[], apt: any, from: strin
   const model: "trust" | "sublease" = apt?.businessModel === "trust" ? "trust" : "sublease";
   let hasRentEntry = false;
 
+  // Даты проживания для подписи уборок (номер брони в отчёте не показываем).
+  const stayByBid = new Map<string, string>();
+  for (const b of bookings || []) stayByBid.set(String(b.booking_id), stayRange(b.begin_date, b.end_date));
+
   for (const e of entries) {
     if (e.apartmentId !== apt.id) continue;
     if (e.status === "cancelled") continue;
@@ -243,7 +248,7 @@ export function computeReport(state: any, bookings: any[], apt: any, from: strin
       const bid = e.meta?.booking_id ?? String(e.externalBookingId || "").split(":")[0];
       expenses.push({
         date: e.date,
-        label: bid ? `Уборка · бронь №${bid}` : "Уборка",
+        label: bid && stayByBid.get(String(bid)) ? `Уборка · проживание ${stayByBid.get(String(bid))}` : "Уборка",
         group: "Уборки",
         amount,
         isCleaning: true,

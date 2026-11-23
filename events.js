@@ -17,6 +17,7 @@ import { signInWithEmail, signUpWithEmail, signOutUser, changePassword, getCurre
 import { addApartment, addCustomItem, applyWriteoff, applyLinenDamage, createPurchaseRequest, deleteApartment, deleteItem, newCheckin, renameCurrentApartment, resetAll, restockDefaults, toggleAutoRequest, toggleRequestDone, updateItemField, updateRequestItemCost } from './actions.js';
 import { bindGuestBotEvents } from './guestBot.js';
 import { bindMaidsEvents } from './maidsUI.js';
+import { stayRange } from './stay.js';
 import { openOkidokiSettings } from './okidoki.js';
 import { openTochkaSettings } from './tochka.js';
 import { checkConsentAfterAuth, showPolicyModal } from './consentUI.js';
@@ -1826,7 +1827,9 @@ async function refreshRcStatusAndLog() {
     updateState((s) => {
       s.integrations = s.integrations || {};
       s.integrations.realtycalendar = s.integrations.realtycalendar || { connected: false, agencyId: '', lastEventAt: null };
-      s.integrations.realtycalendar.recentLog = Array.isArray(log) ? log : [];
+      // Номер брони не показываем: к записи журнала добавляем даты проживания.
+      const stayById = new Map((Array.isArray(bookings) ? bookings : []).map(b => [String(b.booking_id), stayRange(b.begin_date, b.end_date)]));
+      s.integrations.realtycalendar.recentLog = (Array.isArray(log) ? log : []).map(r => ({ ...r, stay: r.booking_id != null ? (stayById.get(String(r.booking_id)) || '') : '' }));
     });
     const result = applyRealtyCalendarBookings(bookings) || { added: 0, updated: 0, removed: 0, skipped: 0 };
     const changed = (result.added || 0) + (result.updated || 0) + (result.removed || 0);

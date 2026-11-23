@@ -2,6 +2,7 @@
  * Green Yard / Расходники — проприетарное ПО.
  * Copyright (c) 2026 Гусейнов Давид. Все права защищены.
  */
+import { stayRange } from "./stay.ts";
 // =============================================================================
 // ИИ-анализ финучёта: сводка по квартирам → модель Perplexity → текст разбора.
 // =============================================================================
@@ -221,7 +222,7 @@ export function buildAnalyticsData(state: any, bookings: AiBooking[], months: st
       const cleaningIds = new Set(aptEntries.filter((e) => e.meta?.kind === "cleaning").map((e) => String(e.meta?.booking_id)));
       const first = monthRange(months[0]).from;
       const missing = aptBookings.filter((b) => b.end_date && b.end_date >= first && b.end_date < today && !cleaningIds.has(String(b.booking_id)));
-      if (missing.length) issues.push(`${name}: ${missing.length} брон. с выездом без записи уборки (брони ${missing.slice(0, 5).map((b) => b.booking_id).join(", ")}${missing.length > 5 ? "…" : ""}).`);
+      if (missing.length) issues.push(`${name}: ${missing.length} брон. с выездом без записи уборки (проживание ${missing.slice(0, 5).map((b) => stayRange(b.begin_date, b.end_date) || "без дат").join(", ")}${missing.length > 5 ? "…" : ""}).`);
     }
 
     return {

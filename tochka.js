@@ -15,6 +15,7 @@
 import { getSupabaseClient } from './supabase-client.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { openModal, closeModal, setStatus } from './render.js';
+import { fetchStays } from './stay.js';
 
 const API = `${SUPABASE_URL}/functions/v1/tochka-api`;
 
@@ -306,19 +307,20 @@ async function renderPayments() {
   box.textContent = 'Загружаем…';
   try {
     const { items } = await fetchPayments();
+    const stays = await fetchStays((items || []).map(p => p.booking_id));
     if (!items?.length) {
       box.innerHTML = '<span style="opacity:.7;">Платежей пока нет.</span>';
       return;
     }
     box.innerHTML = `<table style="width:100%;border-collapse:collapse;">
       <thead><tr style="text-align:left;opacity:.7;">
-        <th style="padding:.3rem .4rem;">Бронь</th><th>Сумма</th><th>Статус</th><th>Создан</th>
+        <th style="padding:.3rem .4rem;">Проживание</th><th>Сумма</th><th>Статус</th><th>Создан</th>
       </tr></thead><tbody>${items.map((p) => {
         const sum = Number(p.amount).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const when = p.created_at ? new Date(p.created_at).toLocaleString('ru-RU') : '';
         const link = p.pay_url ? ` <a href="${esc(p.pay_url)}" target="_blank" rel="noopener">ссылка</a>` : '';
         return `<tr style="border-top:1px solid rgba(127,127,127,.2);">
-          <td style="padding:.35rem .4rem;">${esc(p.booking_id)}${link}</td>
+          <td style="padding:.35rem .4rem;">${esc(stays.get(String(p.booking_id)) || '—')}${link}</td>
           <td>${esc(sum)} ₽</td>
           <td>${esc(STATUS_LABEL[p.status] || p.status)}</td>
           <td>${esc(when)}</td>
