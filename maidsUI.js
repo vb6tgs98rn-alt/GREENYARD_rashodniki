@@ -8,7 +8,7 @@
  * 1301 ГК РФ.
  */
 // ==================================================
-// maidsUI.js — раздел «Горничные» и вкладка «Чаты с горничными»
+// maidsUI.js — раздел «Горничные»: список, уборки к выплате, чаты, квартиры
 // ==================================================
 //
 // Экспортирует:
@@ -29,6 +29,7 @@ import {
   fillChannelOptions,
   TELEGRAM_BOT_USERNAME_DEFAULT,
 } from './guestBot.js';
+import { fetchMaidDebts, debtLineHtml, openMaidWorkModal, bindMaidPayEvents, setMaidPayOnChange } from './maidPay.js';
 
 const supabase = () => getSupabaseClient();
 
@@ -323,6 +324,7 @@ async function renderMaidsList() {
   if (!list) return;
   list.innerHTML = '<div class="small" style="padding:1rem;">Загрузка…</div>';
   const maids = await fetchMaids();
+  _maidsCache = maids;
   if (!maids.length) {
     list.innerHTML = '<div class="small" style="padding:1rem;color:var(--color-text-muted);">Горничных пока нет. Нажмите «+ Добавить», чтобы создать первую.</div>';
     return;
@@ -331,6 +333,8 @@ async function renderMaidsList() {
   const apartments = state.apartments || [];
   const getRid = (a) => a?.externalIds?.realtyCalendarUnitId || a?.realtyId || null;
   const titleByRid = new Map(apartments.filter(a => getRid(a)).map(a => [String(getRid(a)), a.name || `Квартира #${getRid(a)}`]));
+  // Долги по уборкам грузим параллельно; список сначала рисуется без них.
+  const debtsPromise = fetchMaidDebts(maids).catch(() => null);
   list.innerHTML = maids.map(m => {
     const apts = m.realty_ids.map(rid => titleByRid.get(String(rid)) || `#${rid}`).join(', ') || '<span style="color:var(--color-text-muted);">не закреплено</span>';
     const conn = maidChannel(m);
@@ -349,16 +353,25 @@ async function renderMaidsList() {
             </div>
             ${m.phone ? `<div class="small" style="margin-top:.2rem;">${htmlEscape(m.phone)}</div>` : ''}
             <div class="small" style="margin-top:.35rem;color:var(--color-text-muted);">Квартиры: ${apts}</div>
+            <div class="maid-debt-line" data-maid-debt="${m.id}"><span class="maid-debt muted">Уборки: загрузка…</span></div>
           </div>
           <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
-            ${conn ? `<button class="btn btn-primary btn-sm" data-maid-chat="${m.id}" type="button">💬 Чат</button>` : ''}
+            <button class="btn btn-primary btn-sm" data-maid-work="${m.id}" type="button">🧹 Уборки</button>
+            ${conn ? `<button class="btn btn-secondary btn-sm" data-maid-chat="${m.id}" type="button">💬 Чат</button>` : ''}
             <button class="btn btn-secondary btn-sm" data-maid-edit="${m.id}" type="button">Редактировать</button>
           </div>
         </div>
       </div>
     `;
   }).join('');
+  const debts = await debtsPromise;
+  maids.forEach(m => {
+    const el = list.querySelector(`[data-maid-debt="${m.id}"]`);
+    if (el) el.innerHTML = debtLineHtml(debts ? debts[m.id] : null);
+  });
 }
+
+let _maidsCache = [];
 
 function getBotUsername() {
   const state = window.__gyState || {};
@@ -585,6 +598,11 @@ async function sendMaidChatFromInput() {
 export function bindMaidsEvents(state) {
   window.__gyState = state;
   ensureMaidsModal();
+  bindMaidPayEvents();
+  // После выплаты или правки цены — обновить сводку в списке, если он открыт.
+  setMaidPayOnChange(() => {
+    if (document.getElementById('maidsModal')?.classList.contains('open')) renderMaidsList();
+  });
 
   document.getElementById('openMaidsModal')?.addEventListener('click', async () => {
     document.getElementById('drawerMenu')?.classList.remove('open');
@@ -600,6 +618,13 @@ export function bindMaidsEvents(state) {
   document.body.addEventListener('click', async (e) => {
     if (e.target.closest('#closeMaidsModal')) {
       closeModal('maidsModal');
+      return;
+    }
+    const workBtn = e.target.closest('[data-maid-work]');
+    if (workBtn) {
+      const id = workBtn.getAttribute('data-maid-work');
+      const maid = _maidsCache.find(m => m.id === id) || (await fetchMaids()).find(m => m.id === id);
+      if (maid) await openMaidWorkModal(maid);
       return;
     }
     const chatBtn = e.target.closest('[data-maid-chat]');
