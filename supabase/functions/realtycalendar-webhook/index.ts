@@ -30,7 +30,8 @@ import {
 import { ensureBookingPayment, paymentMessage } from "../_shared/tochka_booking.ts";
 import { cleaningAddress, cleaningGuestTimes, placeLines } from "../_shared/cleaning_address.ts";
 import { cancelNoticeHtml, objectName, cancelKeyboard } from "../_shared/cancel_report.ts";
-import { stayText, stayTextById } from "../_shared/stay.ts";
+import { stayRange, stayText, stayTextById } from "../_shared/stay.ts";
+import { card, ddmm, notifyMaidBot, sourceTitle } from "../_shared/mgr_notify.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -88,6 +89,16 @@ async function sendManagerAll(ms: any, html: string) {
     try { await sendManager(to, html); }
     catch (e) { console.error("[rc-webhook] manager notify failed:", e); }
   }
+}
+
+/** Шапка карточки менеджеру по данным брони из вебхука. */
+function headOf(b: any) {
+  return {
+    apt: b?.apartment_title || null,
+    stay: stayRange(b?.begin_date, b?.end_date) || null,
+    guest: b?.client_fio || null,
+    source: sourceTitle(b?.source) || null,
+  };
 }
 
 /** Сегодняшняя дата по Москве (YYYY-MM-DD). */
@@ -254,6 +265,8 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
         declined_at: null,
         reminded_at: null,
         offered_to: (askMaids || []).map((m: any) => m.id),
+        // Менеджеру сообщим, только когда горничная ответит на перенос (согласна / не сможет).
+        rescheduled_from: oldDate,
         updated_at: new Date().toISOString(),
       };
       const { error: upErr } = await admin.from("cleanings").update(resetPatch).eq("id", existing.id);
@@ -293,13 +306,13 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
         }
       }
 
-      await sendManagerAll(
-        ms,
-        `📅 Уборка (${stayText(booking.begin_date, booking.end_date)}) перенесена: ${fmtDate(oldDate)} → ${fmtDate(booking.end_date)} (${htmlEscape(booking.apartment_title || "")}).\n` +
-        (asked.length
-          ? `Запрос на подтверждение отправлен: ${htmlEscape(asked.join(", "))}.`
-          : `⚠️ Горничным не отправлено — назначьте вручную.`)
-      );
+      // Сам перенос менеджеру не сообщаем; только если спросить некого — нужна ручная работа.
+      if (!asked.length) {
+        await notifyMaidBot(admin, userId, card("⚠️", "Перенос уборки: некого спросить", headOf(booking), [
+          `Уборка ${ddmm(oldDate)} → <b>${ddmm(booking.end_date)}</b>`,
+          "Горничным не отправлено — назначьте вручную.",
+        ]));
+      }
     }
     return;
   }
@@ -338,10 +351,9 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
 
   if (maidIds.length === 0) {
     // Нет закреплённой горничной — уведомляем менеджера
-    await sendManagerAll(
-      ms,
-      `⚠️ Новая бронь (${stayText(booking.begin_date, booking.end_date)}) — <b>${htmlEscape(booking.apartment_title || "")}</b>, выселение ${fmtDate(booking.end_date)}.\nЗа этой квартирой не закреплена ни одна горничная. Назначьте вручную в приложении.`
-    );
+    await notifyMaidBot(admin, userId, card("⚠️", "Нет горничной для уборки", headOf(booking), [
+      `Уборка <b>${ddmm(booking.end_date)}</b> — за квартирой не закреплена ни одна горничная. Назначьте вручную в приложении.`,
+    ]));
     return;
   }
 
@@ -402,17 +414,11 @@ async function createOrUpdateCleaning(userId: string, booking: any) {
       .eq("id", cleaningId);
   }
 
-  // Уведомление менеджеру
-  {
-    // Перечисляем только тех, кому сообщение реально ушло.
-    const maidNames = (maids || []).filter(m => offered.includes(m.id)).map(m => m.name).join(", ");
-    await sendManagerAll(
-      ms,
-      `🧹 Уборка (${stayText(booking.begin_date, booking.end_date)}) — <b>${htmlEscape(booking.apartment_title || "")}</b>, ${fmtDate(booking.end_date)}. ` +
-      (maidNames
-        ? `Отправлено горничным: ${htmlEscape(maidNames)}.`
-        : `⚠️ Горничным не отправлено — они не подключены к боту. Назначьте вручную.`)
-    );
+  // Менеджеру: штатное предложение — только в сводку 17:00; если никому не ушло — сразу.
+  if (offered.length === 0) {
+    await notifyMaidBot(admin, userId, card("⚠️", "Уборка никому не отправлена", headOf(booking), [
+      `Уборка <b>${ddmm(booking.end_date)}</b> — горничные не подключены к боту. Назначьте вручную.`,
+    ]));
   }
 }
 
@@ -452,17 +458,7 @@ async function cancelCleaning(userId: string, bookingId: number) {
     }
   }
 
-  // Менеджеру
-  if (pastCleaning) return;
-  const { data: ms } = await admin
-    .from("manager_settings")
-    .select("manager_tg_chat_id, manager_channel, manager_channel_chat_id, manager_recipients")
-    .eq("user_id", userId)
-    .maybeSingle();
-  await sendManagerAll(
-    ms,
-    `❌ Уборка (${await stayTextById(admin, bookingIdStr, userId)}) отменена (${htmlEscape(cleaning.apartment_title || "")}, ${fmtDate(cleaning.scheduled_date)}).`
-  );
+  // Менеджеру — только в сводку 17:00 (раздел «Отменены»).
 }
 
 // ---------------------------------------------------------------------------

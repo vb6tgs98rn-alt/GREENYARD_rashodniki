@@ -12,7 +12,7 @@
 // в том мессенджере, который он выбрал в настройках.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { type ChannelId, isChannel, type Recipient, sendMessage } from "../_shared/channels.ts";
+import { bookingHead, card, checkStayDone, notifyGuestBot } from "../_shared/mgr_notify.ts";
 import { stayText } from "../_shared/stay.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -28,14 +28,6 @@ const RUS_STATUS_BY_INTERNAL: Record<number, string> = {
   4: "Ожидает проверки",
   5: "Аннулирован",
 };
-
-/** Куда писать менеджеру. Пока настройки не обновлены — это Telegram. */
-function managerRcpt(s: any): Recipient | null {
-  const channel = (isChannel(s?.manager_channel) ? s.manager_channel : "telegram") as ChannelId;
-  const chatId = s?.manager_channel_chat_id
-    ?? (channel === "telegram" && s?.manager_tg_chat_id != null ? String(s.manager_tg_chat_id) : null);
-  return chatId ? { channel, chatId } : null;
-}
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
@@ -72,25 +64,18 @@ Deno.serve(async (req) => {
 
   await supa.from("rc_bookings").update(patch).eq("booking_id", bk.booking_id).eq("user_id", bk.user_id);
 
-  // Уведомляем менеджера в TG
-  const { data: ms } = await supa
-    .from("manager_settings")
-    .select("manager_tg_chat_id, manager_channel, manager_channel_chat_id, notify_on_inbound")
-    .eq("user_id", bk.user_id)
-    .maybeSingle();
-  const to = managerRcpt(ms);
-  if (to) {
-    let icon = "📄";
-    if (status_internal === 2) icon = "✅";
-    else if (status_internal === 3 || status_internal === 5) icon = "⚠️";
-    else if (status_internal === 1) icon = "📨";
-    const text =
-      `${icon} <b>Договор ${status_name.toLowerCase()}</b>\n` +
-      `📅 ${stayText(bk.begin_date, bk.end_date)}\n` +
-      `${bk.apartment_title || ""}\n` +
-      `Гость: ${bk.client_fio || "—"}` +
-      (bk.okidoki_link ? `\n<a href="${bk.okidoki_link}">Открыть договор</a>` : "");
-    await sendMessage(to, text);
+  // Менеджеру (гостевой бот, все получатели):
+  //  • подписан — промежуточное событие, итог «всё оплачено и подписано» (или частичный в 14:00);
+  //  • отклонён / аннулирован — сразу, это требует действий;
+  //  • выставлен / ожидает проверки — молчим.
+  if (status_internal === 2) {
+    await checkStayDone(supa, bk.user_id, bk.booking_id, "event");
+  } else if (status_internal === 3 || status_internal === 5) {
+    const head = await bookingHead(supa, bk.user_id, bk.booking_id, bk.client_fio);
+    await notifyGuestBot(supa, bk.user_id, card("⚠️", `Договор ${String(status_name || "").toLowerCase() || "отклонён"}`, head, [
+      "Свяжитесь с гостем и при необходимости отправьте договор заново.",
+      bk.okidoki_link ? `<a href="${bk.okidoki_link}">Открыть договор</a>` : null,
+    ]), { key: `contract_st:${bk.booking_id}:${status_internal}:${okidoki_id || ""}` });
   }
 
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });

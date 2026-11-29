@@ -1818,7 +1818,48 @@ function buildManagerSettingsPatch() {
     notify_on_checkin: document.getElementById('ns_notify_checkin')?.checked,
     notify_on_checkout: document.getElementById('ns_notify_checkout')?.checked,
     notify_on_complaint: document.getElementById('ns_notify_complaint')?.checked,
+    notify_on_cleaning_response: document.getElementById('ns_notify_cleaning')?.checked,
+    notify_on_supply_request: document.getElementById('ns_notify_supply')?.checked,
   };
+}
+
+// ─── Бот горничных: чаты менеджера для уведомлений по уборкам ───────────────
+// Привязки хранятся в manager_bot_links (RLS: только свои). Ссылку на подключение
+// выдаёт maid-bot /manager_invite (одноразовая, 24 часа).
+
+async function fetchMaidBotLinks() {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data, error } = await sb.from('manager_bot_links')
+    .select('id, channel, chat_id, created_at').eq('bot', 'maid').order('created_at');
+  if (error) { console.warn('[notify] manager_bot_links:', error.message); return []; }
+  return data || [];
+}
+
+async function renderMaidBotLinks() {
+  const box = document.getElementById('ns_maidbot_links');
+  if (!box) return;
+  const links = await fetchMaidBotLinks();
+  if (!links.length) {
+    box.innerHTML = '<p class="small" style="opacity:.7;margin:.25rem 0;">Чат не подключён — уведомления по уборкам пока приходят в гостевой бот.</p>';
+    return;
+  }
+  box.innerHTML = links.map(l => `
+    <div class="ns-maidbot-row" style="display:flex;align-items:center;gap:.5rem;margin:.25rem 0;">
+      <span>✅ ${CHANNEL_TITLE[l.channel] || l.channel} · чат <code>${String(l.chat_id).replace(/[<>&"]/g, '')}</code></span>
+      <button class="btn btn-secondary ns-maidbot-del" type="button" data-id="${l.id}" style="margin-left:auto;">Отключить</button>
+    </div>`).join('');
+}
+
+async function fetchManagerMaidBotInvite(channel) {
+  const r = await fetch(`${MAID_BOT_FUNCTION_URL}/manager_invite`, {
+    method: 'POST',
+    headers: await botAuthHeaders(),
+    body: JSON.stringify({ channel }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!j?.ok) throw new Error(j?.error === 'channel_not_configured' ? 'этот мессенджер у бота горничных не настроен' : (j?.error || 'invite_failed'));
+  return j.link;
 }
 
 export async function openNotifySettingsModal() {
@@ -1856,6 +1897,10 @@ export async function openNotifySettingsModal() {
   document.getElementById('ns_notify_checkin').checked   = s.notify_on_checkin   !== false;
   document.getElementById('ns_notify_checkout').checked  = s.notify_on_checkout  !== false;
   document.getElementById('ns_notify_complaint').checked = s.notify_on_complaint !== false;
+  const nc = document.getElementById('ns_notify_cleaning'); if (nc) nc.checked = s.notify_on_cleaning_response !== false;
+  const nsup = document.getElementById('ns_notify_supply'); if (nsup) nsup.checked = s.notify_on_supply_request !== false;
+  const lm = document.getElementById('ns_maidbot_msg'); if (lm) { lm.hidden = true; lm.textContent = ''; }
+  renderMaidBotLinks().catch(() => {});
 }
 
 function ensureNotifySettingsModal() {
@@ -1882,6 +1927,18 @@ function ensureNotifySettingsModal() {
         <label class="check"><input type="checkbox" id="ns_notify_checkin" /> Гость нажал «Я приехал»</label>
         <label class="check"><input type="checkbox" id="ns_notify_checkout" /> Гость нажал «Я уезжаю»</label>
         <label class="check"><input type="checkbox" id="ns_notify_complaint" /> Жалоба от гостя</label>
+        <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">Оплата, залог и договор — одним итогом по проживанию: «гостю всё отправлено» и «всё оплачено и подписано». Если к 14:00 дня заезда сделано не всё — придёт частичный итог.</p>
+
+        <h3 class="instr-h">🧹 Уведомления по уборкам — бот горничных</h3>
+        <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">Сразу: отказы горничных, ответы на перенос уборки, уборки без горничной, сообщения горничных, заявки на расходники, проблемы с бельём. Каждый день в 17:00 — сводка: выполнено, проблемы со статусом, план на завтра. Подключите свой чат к боту горничных — откроется бот, нажмите «Старт».</p>
+        <div id="ns_maidbot_links"></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;">
+          <button class="btn btn-secondary ns-maidbot-connect" type="button" data-channel="telegram">Подключить Telegram</button>
+          <button class="btn btn-secondary ns-maidbot-connect" type="button" data-channel="max">Подключить MAX</button>
+        </div>
+        <div id="ns_maidbot_msg" class="small" hidden></div>
+        <label class="check"><input type="checkbox" id="ns_notify_cleaning" /> Ответы горничных по уборкам</label>
+        <label class="check"><input type="checkbox" id="ns_notify_supply" /> Заявки на расходники</label>
 
         <h3 class="instr-h">💬 Мессенджер для гостей</h3>
         <label><span class="small">В каком мессенджере приглашать гостей по умолчанию</span>
@@ -2929,6 +2986,36 @@ export function bindGuestBotEvents(state) {
     if (e.target.closest('#closeNotifyModal')) { closeModal('notifySettingsModal'); return; }
     // Добавить получателя
     if (e.target.closest('#ns_add_recipient')) { addRecipientRow('telegram', ''); return; }
+    // Бот горничных: подключить чат менеджера
+    const conBtn = e.target.closest('.ns-maidbot-connect');
+    if (conBtn) {
+      const ch = conBtn.dataset.channel || 'telegram';
+      const msg = document.getElementById('ns_maidbot_msg');
+      // Окно открываем сразу (до await), иначе браузер заблокирует всплывающее окно.
+      const win = window.open('', '_blank');
+      try {
+        const link = await fetchManagerMaidBotInvite(ch);
+        if (win) win.location.href = link; else window.location.href = link;
+        if (msg) {
+          msg.hidden = false; msg.style.color = '';
+          msg.innerHTML = `Откройте бота и нажмите «Старт». Ссылка действует 24 часа: <a href="${link}" target="_blank" rel="noopener">${link}</a>. Затем откройте настройки заново — чат появится в списке.`;
+        }
+      } catch (err) {
+        if (win) win.close();
+        if (msg) { msg.hidden = false; msg.textContent = 'Не удалось: ' + (err?.message || err); msg.style.color = 'var(--color-error,#c33)'; }
+      }
+      return;
+    }
+    // Бот горничных: отключить чат
+    const unBtn = e.target.closest('.ns-maidbot-del');
+    if (unBtn) {
+      if (!confirm('Отключить этот чат от уведомлений по уборкам? Они снова будут приходить в гостевой бот.')) return;
+      const sb = getSupabaseClient();
+      const { error } = await sb.from('manager_bot_links').delete().eq('id', unBtn.dataset.id);
+      if (error) alert('Не удалось: ' + error.message);
+      await renderMaidBotLinks();
+      return;
+    }
     // Удалить строку получателя
     const delBtn = e.target.closest('.ns-rcpt-del');
     if (delBtn) { delBtn.closest('.ns-rcpt-row')?.remove(); return; }

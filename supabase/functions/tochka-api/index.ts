@@ -61,7 +61,8 @@ import {
   releaseDeposit,
   syncDeposit,
 } from "../_shared/tochka_deposit.ts";
-import { htmlEscape, sendMessage } from "../_shared/channels.ts";
+import { htmlEscape } from "../_shared/channels.ts";
+import { bookingHead, card, checkStayDone, notifyGuestBot } from "../_shared/mgr_notify.ts";
 import { stayTextById } from "../_shared/stay.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -103,20 +104,10 @@ async function userIdFromJwt(req: Request): Promise<string | null> {
   }
 }
 
-/** Уведомление арендодателю в его мессенджер. */
-async function notifyManager(sb: any, userId: string, text: string): Promise<void> {
+/** Уведомление арендодателю: гостевой бот, все получатели из настроек (manager_recipients). */
+async function notifyManager(sb: any, userId: string, text: string, key?: string): Promise<void> {
   try {
-    const { data: ms } = await sb
-      .from("manager_settings")
-      .select("manager_tg_chat_id, manager_channel, manager_channel_chat_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (!ms) return;
-    const channel = String(ms.manager_channel || "telegram");
-    const chatId = ms.manager_channel_chat_id ||
-      (channel === "telegram" ? ms.manager_tg_chat_id : null);
-    if (!chatId) return;
-    await sendMessage({ channel: channel as any, chatId: String(chatId) }, text);
+    await notifyGuestBot(sb, userId, text, key ? { key } : {});
   } catch (e) {
     console.error("[tochka] не удалось уведомить менеджера:", (e as Error).message);
   }
@@ -253,7 +244,7 @@ async function handleCallback(url: URL): Promise<Response> {
       .update({ tochka_enabled: true })
       .eq("user_id", conn.user_id);
 
-    await notifyManager(sb, conn.user_id, "✅ Точка Банк подключена. Отправка ссылки на оплату гостям включена.");
+    await notifyManager(sb, conn.user_id, card("✅", "Точка Банк подключена", {}, ["Отправка ссылок на оплату гостям включена."]));
     return callbackPage("Точка Банк подключена", "Приём оплаты включён. Можно вернуться в приложение.", true);
   } catch (e) {
     const message = String((e as Error).message || e).slice(0, 400);
@@ -405,35 +396,37 @@ function rub(n: number): string {
 /** Уведомления арендодателю о смене статуса залога. */
 function depositHooks(sb: any) {
   return {
+    // Залог внесён — промежуточное событие: сообщаем, только когда по брони сделано всё
+    // (или частичный итог в 14:00 дня заезда).
     onHeld: async (d: any) => {
-      await notifyManager(
-        sb,
-        d.user_id,
-        `🔒 Гость внёс залог: <b>${htmlEscape(rub(d.amount))} ₽</b>\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}\n` +
-          `Деньги заморожены на ${HOLD_DAYS} дней.`,
-      );
+      await checkStayDone(sb, d.user_id, d.booking_id, "event");
     },
     onCaptured: async (d: any) => {
       const rest = Number(d.refund_amount || 0);
       const pen = d.penalty_amount != null ? Number(d.penalty_amount) : Number(d.amount);
+      const head = await bookingHead(sb, d.user_id, d.booking_id);
       const text = rest > 0
-        ? `💸 Штраф <b>${htmlEscape(rub(pen))} ₽</b> удержан из залога ${htmlEscape(rub(d.amount))} ₽.\n` +
-          `Остаток ${htmlEscape(rub(rest))} ₽ возвращается гостю.\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}`
-        : `💸 Залог <b>${htmlEscape(rub(d.amount))} ₽</b> списан на расчётный счёт.\n📅 ${await stayTextById(sb, d.booking_id, d.user_id)}`;
-      await notifyManager(sb, d.user_id, text);
+        ? card("💸", "Штраф удержан из залога", head, [
+          `Удержано <b>${htmlEscape(rub(pen))} ₽</b> из ${htmlEscape(rub(d.amount))} ₽`,
+          `Остаток ${htmlEscape(rub(rest))} ₽ возвращается гостю`,
+        ])
+        : card("💸", "Залог списан", head, [`<b>${htmlEscape(rub(d.amount))} ₽</b> — на расчётный счёт`]);
+      await notifyManager(sb, d.user_id, text, `dep_captured:${d.id}`);
     },
     onRefund: async (d: any, ok: boolean) => {
       const rest = htmlEscape(rub(Number(d.refund_amount || 0)));
-      const bk = htmlEscape(await stayTextById(sb, d.booking_id, d.user_id));
+      const head = await bookingHead(sb, d.user_id, d.booking_id);
       await notifyManager(
         sb,
         d.user_id,
         ok
-          ? `↩️ Банк принял возврат остатка залога гостю: <b>${rest} ₽</b>.\n` +
-            `На карту деньги придут обычно за 3–7 дней (до 30).\n📅 ${bk}`
-          : `⚠️ Не удалось вернуть гостю остаток залога <b>${rest} ₽</b>.\n` +
-            `Штраф уже списан. Проверьте операцию в интернет-банке Точки и при необходимости оформите возврат там.\n` +
-            `📅 ${bk}`,
+          ? card("↩️", "Остаток залога возвращается гостю", head, [
+            `Банк принял возврат <b>${rest} ₽</b>. На карту придёт обычно за 3–7 дней (до 30).`,
+          ])
+          : card("⚠️", "Не удалось вернуть остаток залога", head, [
+            `Сумма <b>${rest} ₽</b>. Штраф уже списан. Проверьте операцию в интернет-банке Точки и при необходимости оформите возврат там.`,
+          ]),
+        ok ? `dep_refund_ok:${d.id}` : undefined,
       );
     },
   };
@@ -620,15 +613,9 @@ async function markPaid(sb: any, payment: any, source: string): Promise<void> {
     paid_at: new Date().toISOString(),
   }).eq("id", payment.id);
 
-  const sum = Number(payment.amount).toLocaleString("ru-RU", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  await notifyManager(
-    sb,
-    payment.user_id,
-    `💰 Гость оплатил проживание: <b>${htmlEscape(sum)} ₽</b>\n📅 ${await stayTextById(sb, payment.booking_id, payment.user_id)}`,
-  );
+  // Оплата — промежуточное событие: менеджеру пишем, когда по брони сделано всё
+  // («Всё оплачено и подписано»), иначе — частичный итог в 14:00 дня заезда.
+  await checkStayDone(sb, payment.user_id, payment.booking_id, "event");
   console.log(`[tochka] платёж ${payment.id} оплачен (${source})`);
 }
 

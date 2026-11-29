@@ -11,8 +11,10 @@
 //
 // Держит собственный Telegram- и MAX-токен (MAID_TELEGRAM_BOT_TOKEN /
 // MAID_MAX_BOT_TOKEN), работает независимо от общего бота гостей/менеджера.
-// Все ответы горничной идут через botProfile: "maid", уведомления менеджеру —
-// через общий бот (botProfile: "default"), как раньше.
+// Все ответы горничной идут через botProfile: "maid". Уведомления менеджеру по
+// уборкам (29.11.2026) — сюда же, в чаты менеджера, подключённые по ссылке mgr_<token>
+// (manager_bot_links, отдельно для каждого аккаунта); пока не подключён — в гостевой бот.
+// См. ../_shared/mgr_notify.ts.
 //
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -35,6 +37,16 @@ import {
   sendMessage,
 } from "../_shared/channels.ts";
 import { cleaningAddress, cleaningGuestTimes, placeLines } from "../_shared/cleaning_address.ts";
+import {
+  card,
+  cleaningHead,
+  notifyMaidBot,
+  onCleaningAccepted,
+  onCleaningDeclined,
+  onMaidJoined,
+  runMaidDigest,
+} from "../_shared/mgr_notify.ts";
+import { APP_URL } from "../_shared/tochka.ts";
 
 const MAID_PROFILE: BotProfile = "maid";
 
@@ -203,17 +215,6 @@ async function loadManagerSettings(userId: string) {
     .maybeSingle();
   if (error) console.error("[maid-bot] loadManagerSettings:", error.message);
   return data;
-}
-
-async function notifyManager(userId: string, text: string, flag?: keyof ManagerSettings) {
-  const settings = await loadManagerSettings(userId);
-  if (flag && (settings as any)?.[flag] === false) return;
-  const rcpts = managerRecipients(settings);
-  if (rcpts.length === 0) return;
-  await Promise.all(rcpts.map(async (to) => {
-    try { await sendManagerRcpt(to, text); }
-    catch (e) { console.error(`[maid-bot] notifyManager (${to.channel}:${to.chatId}):`, e); }
-  }));
 }
 
 // ─── Горничные ────────────────────────────────────────────────────────
@@ -500,7 +501,7 @@ async function handleMaidCallback(maid: Maid, to: Recipient, data: string, messa
 
   const { data: cleaning } = await sb
     .from("cleanings")
-    .select("id, user_id, booking_id, realty_id, apartment_title, maid_id, scheduled_date, scheduled_time, status, offered_to")
+    .select("id, user_id, booking_id, realty_id, apartment_title, maid_id, scheduled_date, scheduled_time, status, offered_to, rescheduled_from")
     .eq("id", cleaningId)
     .maybeSingle();
 
@@ -572,7 +573,8 @@ async function handleMaidCallback(maid: Maid, to: Recipient, data: string, messa
       `✅ Спасибо. Уборка <b>${fmtDateShort(cleaning.scheduled_date)}</b> за вами.\nКогда придёте на место — нажмите «Приступила к уборке».`,
       workButtons(cleaning.id, "accepted"),
     );
-    await notifyManager(maid.user_id, `✅ <b>${htmlEscape(maid.name)}</b> сможет убраться <b>${fmtDateShort(cleaning.scheduled_date)}</b> (${htmlEscape(cleaning.apartment_title || "")}).`, "notify_on_cleaning_response");
+    // Обычное принятие — в сводку 17:00; после переноса — сразу «согласна на перенос».
+    await onCleaningAccepted(sb, maid.user_id, cleaning, maid.name);
     return true;
   }
 
@@ -588,7 +590,7 @@ async function handleMaidCallback(maid: Maid, to: Recipient, data: string, messa
     await sb.from("cleanings").update(updatePatch).eq("id", cleaning.id);
 
     await sendMaid(to, `❌ Хорошо, передали менеджеру. Уборка <b>${fmtDateShort(cleaning.scheduled_date)}</b>.`);
-    await notifyManager(maid.user_id, `❌ <b>${htmlEscape(maid.name)}</b> не сможет убраться <b>${fmtDateShort(cleaning.scheduled_date)}</b> (${htmlEscape(cleaning.apartment_title || "")}).${others.length === 0 ? "\n⚠️ Больше никому не предложено — назначьте вручную." : ""}`, "notify_on_cleaning_response");
+    await onCleaningDeclined(sb, maid.user_id, cleaning, maid.name, others.length === 0);
     return true;
   }
 
@@ -608,7 +610,7 @@ async function handleMaidCallback(maid: Maid, to: Recipient, data: string, messa
 
     const kb: Btn[][] = workButtons(cleaning.id, "on_site");
     await sendMaid(to, `🏠 Отмечено: вы на месте.\n📍 ${htmlEscape(cleaning.apartment_title || "")}\n\nКогда закончите — нажмите кнопку ниже.`, kb);
-    await notifyManager(maid.user_id, `🏠 Горничная <b>${htmlEscape(maid.name)}</b> на месте: ${htmlEscape(cleaning.apartment_title || "")}.`, "notify_on_cleaning_response");
+    // «На месте» — в сводку 17:00 (если не завершила — в «проблемы статуса»).
     return true;
   }
 
@@ -627,7 +629,7 @@ async function handleMaidCallback(maid: Maid, to: Recipient, data: string, messa
     }).eq("id", cleaning.id);
 
     await sendMaid(to, `✅ Спасибо! Уборка отмечена как завершённая.\n📍 ${htmlEscape(cleaning.apartment_title || "")}`);
-    await notifyManager(maid.user_id, `✅ Горничная <b>${htmlEscape(maid.name)}</b> завершила уборку: ${htmlEscape(cleaning.apartment_title || "")} (${fmtDateShort(cleaning.scheduled_date)}).`, "notify_on_cleaning_response");
+    // «Завершила» — в сводку 17:00.
 
     // Уведомление гостю: квартира готова. Не ломаем уборку, если не вышло.
     try { await notifyGuestCleaningDone(cleaning.user_id, cleaning); }
@@ -728,7 +730,7 @@ async function handleMaidStart(to: Recipient, token: string, from: InboundEvent[
   await sendMaid(to, welcome);
   await logMaidMessage(bound, "outbound", "bot", welcome);
 
-  await notifyManager(maid.user_id, `👋 Горничная <b>${htmlEscape(displayName)}</b> подключилась через ${CHANNEL_TITLE[to.channel]}.`);
+  await onMaidJoined(sb, maid.user_id, maid.id, displayName, CHANNEL_TITLE[to.channel]);
 }
 
 /** Нормализация текста кнопки «Мои уборки» (без эмодзи, в нижнем регистре). */
@@ -840,7 +842,7 @@ async function handleMaidFreeText(maid: Maid, to: Recipient, text: string, messa
     const cleaningId = String(sysMsg.text).replace("awaiting_linen_report:", "");
     const { data: cleaning } = await sb
       .from("cleanings")
-      .select("realty_id, apartment_title")
+      .select("realty_id, apartment_title, booking_id")
       .eq("id", cleaningId)
       .maybeSingle();
     const apartmentId = await resolveApartmentIdByRealty(maid.user_id, cleaning?.realty_id ?? null);
@@ -893,11 +895,15 @@ async function handleMaidFreeText(maid: Maid, to: Recipient, text: string, messa
     const skipLine = skipped.length ? `\n⚠️ Не найдены/списаны: ${skipped.join(", ")}` : "";
 
     await sendMaid(to, `${summaryLine}${skipLine}\nОтчёт отправлен владельцу.`);
-    await notifyManager(
-      maid.user_id,
-      `⚠️ <b>Проблема с бельём</b>\nОт: <b>${htmlEscape(maid.name)}</b>\nКвартира: ${htmlEscape(cleaning?.apartment_title || "?")}\n${typeKey ? `Тип: <b>${htmlEscape(LINEN_TYPE_LABELS[typeKey] || typeKey)}</b>` : "Тип: не распознан"}${marked.length ? `\nID в статусе «пятно»: <b>${htmlEscape(marked.join(", "))}</b>` : ""}${skipped.length ? `\nНе найдены: ${htmlEscape(skipped.join(", "))}` : ""}\n\n${htmlEscape(text || "(без описания)")}${photoUrl ? `\n<a href="${photoUrl}">фото</a>` : ""}\n\n<i>Решение о списании примите в веб-приложении.</i>`,
-      "notify_on_inbound",
-    );
+    await notifyMaidBot(sb, maid.user_id, card("⚠️", "Проблема с бельём", await cleaningHead(sb, maid.user_id, cleaning), [
+      `От: <b>${htmlEscape(maid.name)}</b>`,
+      typeKey ? `Тип: <b>${htmlEscape(LINEN_TYPE_LABELS[typeKey] || typeKey)}</b>` : "Тип: не распознан",
+      marked.length ? `ID в статусе «пятно»: <b>${htmlEscape(marked.join(", "))}</b>` : null,
+      skipped.length ? `Не найдены: ${htmlEscape(skipped.join(", "))}` : null,
+      htmlEscape(text || "(без описания)"),
+      photoUrl ? `<a href="${photoUrl}">фото</a>` : null,
+      "<i>Решение о списании примите в веб-приложении.</i>",
+    ]), { flag: "notify_on_inbound" });
     return;
   }
 
@@ -919,20 +925,70 @@ async function handleMaidFreeText(maid: Maid, to: Recipient, text: string, messa
 
     await logMaidMessage(maid, "inbound", "maid", text, messageId, photoUrl);
     await sendMaid(to, `📦 Заявка на расходники принята. Менеджер уведомлён.`);
-    await notifyManager(
-      maid.user_id,
-      `📦 <b>Заявка на расходники</b>\nОт: <b>${htmlEscape(maid.name)}</b>\nКвартира: ${htmlEscape(cleaning?.apartment_title || "?")}\n\n${htmlEscape(text || "(без описания)")}${photoUrl ? `\n<a href="${photoUrl}">фото</a>` : ""}`,
-      "notify_on_supply_request",
-    );
+    await notifyMaidBot(sb, maid.user_id, card("📦", "Заявка на расходники", { apt: cleaning?.apartment_title || null }, [
+      `От: <b>${htmlEscape(maid.name)}</b>`,
+      htmlEscape(text || "(без описания)"),
+      photoUrl ? `<a href="${photoUrl}">фото</a>` : null,
+    ]), { flag: "notify_on_supply_request" });
     return;
   }
 
   await logMaidMessage(maid, "inbound", "maid", text, messageId, photoUrl);
-  await notifyManager(
-    maid.user_id,
-    `💬 <b>${htmlEscape(maid.name)}</b> (горничная):\n\n${htmlEscape(text)}`,
-    "notify_on_inbound",
+  await notifyMaidBot(sb, maid.user_id, card("💬", `${maid.name || "Горничная"} пишет`, {}, [
+    text ? htmlEscape(text) : null,
+    photoUrl ? `<a href="${photoUrl}">фото</a>` : null,
+    `Ответить можно в приложении: <a href="${APP_URL}">открыть приложение</a>.`,
+  ]), { flag: "notify_on_inbound" });
+}
+
+// ─── Менеджер в боте горничных ────────────────────────────────────────
+// Менеджер подключает свой чат по одноразовой ссылке mgr_<token> (POST /manager_invite).
+// Привязка хранится в manager_bot_links по user_id — каждый аккаунт видит только свои уборки.
+
+async function managerLinksOf(to: Recipient): Promise<string[]> {
+  const { data } = await svc().from("manager_bot_links")
+    .select("user_id").eq("bot", "maid").eq("channel", to.channel).eq("chat_id", to.chatId);
+  return [...new Set<string>((data || []).map((r: any) => String(r.user_id)))];
+}
+
+function sendToManager(to: Recipient, html: string) {
+  return sendMessage(to, html, { botProfile: MAID_PROFILE });
+}
+
+async function handleManagerStart(to: Recipient, token: string) {
+  const sb = svc();
+  const { data: inv } = await sb.from("manager_bot_link_tokens")
+    .select("token, user_id, expires_at").eq("token", token).eq("bot", "maid").maybeSingle();
+  if (!inv || Date.parse(inv.expires_at) < Date.now()) {
+    await sendToManager(to, "Ссылка для подключения недействительна или устарела. Создайте новую в приложении: Настройки → Уведомления.");
+    return;
+  }
+  const { error } = await sb.from("manager_bot_links").upsert(
+    { user_id: inv.user_id, bot: "maid", channel: to.channel, chat_id: to.chatId },
+    { onConflict: "user_id,bot,channel,chat_id", ignoreDuplicates: true },
   );
+  if (error) {
+    console.error("[maid-bot] manager link:", error.message);
+    await sendToManager(to, "Не получилось подключить чат. Попробуйте ещё раз чуть позже.");
+    return;
+  }
+  await sb.from("manager_bot_link_tokens").delete().eq("token", token);
+  await sendToManager(to,
+    "✅ <b>Чат подключён к уведомлениям по уборкам</b>\n\n" +
+    "Сюда сразу приходят: отказы горничных, ответы на перенос уборки, уборки без горничной, " +
+    "сообщения горничных, заявки на расходники и проблемы с бельём.\n\n" +
+    "Каждый день в 17:00 — сводка: выполненные уборки, проблемы со статусом, план на завтра.\n" +
+    "Сводку можно запросить в любой момент командой /digest.");
+}
+
+async function handleManagerText(to: Recipient, userIds: string[], text: string) {
+  if (/^\/?(digest|сводка)$/i.test(text.trim())) {
+    let n = 0;
+    for (const u of userIds) n += await runMaidDigest(svc(), { force: true, userId: u });
+    if (!n) await sendToManager(to, "Пока сообщать нечего: за сегодня нет событий по уборкам.");
+    return;
+  }
+  await sendToManager(to, `Это служебный чат уведомлений по уборкам. Ответить горничной можно в приложении: <a href="${APP_URL}">открыть приложение</a>.\nСводка по уборкам — команда /digest.`);
 }
 
 // ─── Единый обработчик входящих ──────────────────────────────────────
@@ -958,6 +1014,7 @@ async function handleEvent(ev: InboundEvent) {
 
   if (ev.kind === "start") {
     const arg = (ev.startPayload || "").trim();
+    if (arg.startsWith("mgr_")) { await handleManagerStart(to, arg.slice(4)); return; }
     // Поддерживаем и старый формат (maid_<token>), и просто <token>: бот у нас только для горничных.
     const token = arg.startsWith("maid_") ? arg.slice(5) : arg;
     if (token) await handleMaidStart(to, token, ev.from);
@@ -972,6 +1029,13 @@ async function handleEvent(ev: InboundEvent) {
     if (text.trim() || ev.photoUrl) {
       await handleMaidFreeText(maid, to, text, ev.messageId ?? null, ev.photoUrl ?? undefined);
     }
+    return;
+  }
+
+  // Чат менеджера, подключённый к уведомлениям.
+  const mgrUsers = await managerLinksOf(to);
+  if (mgrUsers.length) {
+    await handleManagerText(to, mgrUsers, text);
     return;
   }
 
@@ -1090,6 +1154,30 @@ async function endpointMaidInvite(req: Request): Promise<Response> {
   return json({ ok: true, channel, link });
 }
 
+/**
+ * Одноразовая ссылка, чтобы менеджер подключил свой чат к боту горничных.
+ * Тело: { channel }. Ссылка действует 24 часа.
+ */
+async function endpointManagerInvite(req: Request): Promise<Response> {
+  const userId = await getUserIdFromJwt(req);
+  if (!userId) return json({ ok: false, error: "unauthorized" }, 401);
+  let body: any = null;
+  try { body = await req.json(); } catch { body = {}; }
+  const channel = isChannel(body?.channel) ? body.channel : "telegram";
+  if (!channelEnabled(channel, MAID_PROFILE)) return json({ ok: false, error: "channel_not_configured", channel }, 409);
+  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  const sb = svc();
+  // Старые неиспользованные ссылки этого аккаунта больше не нужны.
+  await sb.from("manager_bot_link_tokens").delete().eq("user_id", userId).lt("expires_at", new Date().toISOString());
+  const { error } = await sb.from("manager_bot_link_tokens").insert({
+    token, user_id: userId, bot: "maid", expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+  });
+  if (error) return json({ ok: false, error: error.message }, 500);
+  const link = inviteLink(channel, `mgr_${token}`, MAID_PROFILE);
+  if (!link) return json({ ok: false, error: "channel_not_configured", channel }, 409);
+  return json({ ok: true, channel, link });
+}
+
 /** Регистрирует вебхук Telegram у бота горничных. */
 async function endpointSetupWebhook(req: Request): Promise<Response> {
   const userId = await getUserIdFromJwt(req);
@@ -1141,6 +1229,7 @@ Deno.serve(async (req) => {
 
     if (req.method === "POST" && path === "/send_maid")            return await endpointSendMaid(req);
     if (req.method === "POST" && path === "/maid_invite")          return await endpointMaidInvite(req);
+    if (req.method === "POST" && path === "/manager_invite")       return await endpointManagerInvite(req);
     if (req.method === "POST" && path === "/setup_webhook")        return await endpointSetupWebhook(req);
 
     if (req.method === "GET" && (path === "/" || path === "")) {
