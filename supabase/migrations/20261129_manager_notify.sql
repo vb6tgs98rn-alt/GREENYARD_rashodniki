@@ -43,3 +43,8 @@ alter table public.manager_notify_log enable row level security;
 
 -- Дата уборки до переноса: менеджеру пишем только ответ горничной на перенос.
 alter table public.cleanings add column if not exists rescheduled_from date;
+
+-- Права (в проекте не выдаются по умолчанию).
+grant select, insert, update, delete on public.manager_bot_links, public.manager_bot_link_tokens, public.manager_notify_log to service_role;
+grant select, delete on public.manager_bot_links to authenticated;
+notify pgrst, 'reload schema';
