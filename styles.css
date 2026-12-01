@@ -1322,3 +1322,30 @@ input[type=checkbox],input[type=radio]{width:auto;flex:0 0 auto;padding:0;margin
   #maidWorkModal .mw-modal{ max-height:96dvh; }
 }
 .mw-nowrap{ white-space:nowrap; }
+/* Датчик двери (doorSensor.js) */
+#doorSensorRoot{display:grid;gap:var(--space-4)}
+.door-status{display:grid;gap:.55rem}
+.door-switch{display:flex;gap:.8rem;align-items:flex-start;padding:.85rem 1rem;border-radius:var(--radius-lg);background:var(--color-surface-2);cursor:pointer}
+.door-switch input{width:auto;margin-top:.25rem}
+.door-switch>span{display:grid;gap:.15rem}
+.door-status .line .badge{white-space:normal;text-align:right;max-width:70%}
+.door-mode{width:auto;max-width:60%;padding:.45rem .7rem}
+.door-h{margin:var(--space-2) 0 0;font-size:var(--text-sm)}
+.door-quick{display:flex;gap:.55rem;flex-wrap:wrap}
+.door-quick .mini-btn{padding:.6rem .9rem}
+.door-custom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:.55rem;align-items:end}
+.door-custom input{padding:.55rem .7rem}
+.door-grant{gap:var(--space-3)}
+.door-log{overflow:auto;max-height:420px;border-radius:var(--radius-lg);border:1px solid rgba(60,60,60,.1)}
+.door-log table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}
+.door-log th,.door-log td{padding:.5rem .65rem;text-align:left;border-bottom:1px solid rgba(60,60,60,.08);vertical-align:top}
+.door-log th{position:sticky;top:0;background:var(--color-surface);font-weight:700}
+.door-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.door-actions .mini-btn{padding:.6rem .9rem}
+.door-danger{color:var(--color-error)}
+.door-token{padding:1rem;border-radius:var(--radius-lg);border:1px solid rgba(150,66,25,.35);background:rgba(150,66,25,.06);display:grid;gap:.5rem}
+.door-token-row{display:flex;gap:.5rem}
+.door-token-row input{font-family:monospace;font-size:var(--text-xs)}
+.door-empty{display:grid;gap:var(--space-3);justify-items:start}
+.door-foot{margin:0}
+@media (max-width:720px){.door-custom{grid-template-columns:1fr}.door-status .line{flex-wrap:wrap}.door-status .line .badge,.door-mode{max-width:100%}}

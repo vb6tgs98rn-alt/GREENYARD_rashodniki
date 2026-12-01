@@ -1,2 +1,5 @@
 node_modules/
 *.DS_Store
+
+# Секреты прошивки датчика двери
+firmware/**/secrets.h

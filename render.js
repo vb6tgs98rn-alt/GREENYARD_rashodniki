@@ -170,6 +170,8 @@ function renderInventory(state) {
   } catch (e) {
     console.warn('[render] linenUI error:', e);
   }
+  // Раздел «Датчик двери» — свой модуль, ошибки не валят основной рендер.
+  import('./doorSensor.js?v=20261201-1').then((m) => m.paintDoorSection?.()).catch((e) => console.warn('[render] doorSensor import error:', e));
 }
 
 function sourceIcon(source) {

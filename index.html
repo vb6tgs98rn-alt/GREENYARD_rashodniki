@@ -16,7 +16,7 @@
   <title>Green Yard</title>
   <!-- Шрифт грузится неблокирующе: если fontshare недоступен, страница не зависает (системный шрифт). -->
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="./styles.css?v=20261129-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261201-1" />
 </head>
 <body class="is-guest is-booting">
   <!-- ─── Заставка загрузки (видна, пока на body есть класс is-booting) ──────────
@@ -142,6 +142,7 @@
       <section class="workspace">
         <div class="stack">
           <section class="subsection"><div class="accordion-group"><article class="accordion-card"><button class="accordion-trigger" type="button" data-toggle-target="linenNewBody" aria-expanded="true"><span class="accordion-label"><strong>Бельё и полотенца</strong></span><span class="small">Поштучный учёт с ID: сводка, статусы, история</span></button><div class="accordion-body open" id="linenNewBody"><div id="linenNewRoot"><div class="empty">Загрузка…</div></div></div></article></div></section>
+          <section class="subsection"><div class="accordion-group"><article class="accordion-card"><button class="accordion-trigger" type="button" data-toggle-target="doorSensorBody" aria-expanded="true"><span class="accordion-label"><strong>Датчик двери</strong></span><span class="small">Тревога при открытии без проживания, уборки или разрешения</span></button><div class="accordion-body open" id="doorSensorBody"><div id="doorSensorRoot"><div class="empty">Загрузка…</div></div></div></article></div></section>
         </div>
       </section>
     <div class="modal-backdrop" id="financeEntryModal" aria-hidden="true">
@@ -574,6 +575,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261129-1"></script>
+  <script type="module" src="./app.js?v=20261201-1"></script>
 </body>
 </html>
