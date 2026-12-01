@@ -175,9 +175,7 @@ function renderInventory(state) {
 }
 
 function sourceIcon(source) {
-  if (source === 'realtycalendar') return '🔗';
-  if (source === 'recurring') return '🔄';
-  return '✏️';
+  return '';
 }
 
 function sourceLabel(source) {
@@ -229,10 +227,8 @@ function financeEntryCard(entry) {
     const status = m.contract_status || '';
     const link = m.contract_link || '';
     const si = m.contract_status_internal;
-    let icon = '📄';
-    if (si === 2) icon = '✅'; else if (si === 3 || si === 5) icon = '⚠️'; else if (si === 1) icon = '📨';
     const statusHtml = status
-      ? `<span class="small" style="color:var(--color-text-muted)">${icon} Договор: ${status}</span>`
+      ? `<span class="small" style="color:var(--color-text-muted)">Договор: ${status}</span>`
       : `<span class="small" style="color:var(--color-text-muted)">Договор не создан</span>`;
     const btnCreate = !link
       ? `<button class="btn-chip" data-action="create-contract" data-booking-id="${bookingIdRaw}">Отправить договор</button>`
@@ -275,7 +271,7 @@ function financeEntryCard(entry) {
           <span class="sep">·</span>
           <span>${displayDate}</span>
           <span class="sep">·</span>
-          <span>${sourceIcon(entry.source)} ${sourceLabel(entry.source)}</span>
+          <span>${sourceLabel(entry.source)}</span>
         </div>
         ${(!_isRcBooking && entry.category) ? `<div class="finance-card-cat">${entry.category}</div>` : ''}
         ${displayNotes ? `<div class="finance-card-notes">${displayNotes}</div>` : ''}
@@ -309,7 +305,7 @@ function recurringRuleCard(rule) {
       </div>
       <div style="text-align:right;flex-shrink:0">
         <div class="finance-amount ${typeClass}" style="font-size:var(--text-base)">${typeLabel === 'Доход' ? '+' : '−'}${fmt(rule.amount)} ₽</div>
-        <div class="small" style="margin-top:.2rem">${rule.active ? '● Активно' : '○ Отключено'}</div>
+        <div class="small" style="margin-top:.2rem">${rule.active ? 'Активно' : 'Отключено'}</div>
       </div>
     </div>
     <div class="finance-card-actions">
@@ -363,7 +359,7 @@ function recurringGroupCard(group) {
       </div>
       <div style="text-align:right;flex-shrink:0">
         <div class="finance-amount ${typeClass}" style="font-size:var(--text-base)">${sign}${fmt(total)} ₽</div>
-        <div class="small" style="margin-top:.2rem">${active ? '● Активно' : '○ Отключено'}</div>
+        <div class="small" style="margin-top:.2rem">${active ? 'Активно' : 'Отключено'}</div>
       </div>
     </div>
     <div class="small recurring-split-line">${sign}${per.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽ на каждую квартиру</div>
@@ -1101,7 +1097,7 @@ export function renderAuthStatus(user) {
 export function renderStorageBadge(mode) {
   if (!dom.authBarStorageBadge) return;
   const cloud = mode === 'cloud';
-  dom.authBarStorageBadge.textContent = cloud ? '☁ Облако' : '■ Локально';
+  dom.authBarStorageBadge.textContent = cloud ? 'Облако' : 'Локально';
   dom.authBarStorageBadge.className = 'auth-dropdown-badge' + (cloud ? ' cloud' : '');
   dom.authBarStorageBadge.title = cloud
     ? 'Данные сохраняются в облаке и доступны на других устройствах'

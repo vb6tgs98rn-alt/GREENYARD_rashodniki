@@ -121,7 +121,7 @@ function bindDrawerModals() {
   byId('openAvitoNotify')?.addEventListener('click', async () => {
     closeDrawer();
     try {
-      const { openAvitoNotifyModal } = await import('./avitoNotify.js?v=20260810-1');
+      const { openAvitoNotifyModal } = await import('./avitoNotify.js?v=20261201-2');
       await openAvitoNotifyModal();
     } catch (err) {
       setStatus('Ошибка открытия: ' + (err?.message || err));
@@ -132,7 +132,7 @@ function bindDrawerModals() {
   byId('openOwnerReport')?.addEventListener('click', async () => {
     closeDrawer();
     try {
-      const { openOwnerReportModal } = await import('./ownerReport.js?v=20261018-1');
+      const { openOwnerReportModal } = await import('./ownerReport.js?v=20261201-2');
       await openOwnerReportModal();
     } catch (err) {
       setStatus('Ошибка открытия: ' + (err?.message || err));
@@ -821,14 +821,14 @@ function purchaseRequestCard(request) {
     actionBlock = `<div style="display:flex;gap:.6rem">${editBtn}<button class="btn" style="flex:1;min-height:40px;background:var(--color-surface);border:1px solid color-mix(in oklab,var(--color-text) 10%,transparent);font-weight:700" data-done-request="${request.id}">Заказ сделан</button></div>`;
   }
 
-  const badge2 = done ? '✓ Выполнено' : pending ? 'Ввод стоимости' : request.auto ? '⚡ Авто' : 'Заявка';
+  const badge2 = done ? '✓ Выполнено' : pending ? 'Ввод стоимости' : request.auto ? 'Авто' : 'Заявка';
 
   return `<article class="request-card">
     <div class="request-card-header">
       <div><div class="request-kind" style="${badgeStyle}">${badge2}</div><strong style="display:block;margin-top:.45rem">${getDisplayApartmentName(request.apartmentName)}</strong></div>
       <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0">
         <span class="small">${new Date(request.createdAt).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>
-        <button data-delete-request="${request.id}" style="background:none;border:none;cursor:pointer;padding:.2rem .35rem;border-radius:var(--radius-md);color:var(--color-text-muted);font-size:1rem;line-height:1" title="Удалить заявку">🗑</button>
+        <button data-delete-request="${request.id}" style="background:none;border:none;cursor:pointer;padding:.2rem .35rem;border-radius:var(--radius-md);color:var(--color-text-muted);font-size:1rem;line-height:1" title="Удалить заявку" aria-label="Удалить заявку"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
       </div>
     </div>
     <div class="small" style="margin-bottom:.5rem;color:var(--color-text-muted)">Позиций: ${request.items.length}${request.financeLinked ? ' · <span style=\'color:var(--color-success)\'>✓ В финучёте</span>' : ''}</div>
@@ -1394,7 +1394,7 @@ function bindFinanceModals() {
       const prevText = btn.textContent;
       btn.textContent = '…';
       try {
-        const { downloadOwnerReport } = await import('./ownerReport.js?v=20261018-1');
+        const { downloadOwnerReport } = await import('./ownerReport.js?v=20261201-2');
         await downloadOwnerReport(aptId, from, to);
         setStatus('Отчёт сформирован');
       } catch (err) {
@@ -1506,7 +1506,7 @@ function bindFinanceModals() {
         }
       } catch (err) {
         setStatus('Ошибка создания договора: ' + (err?.message || err));
-        alert('Не удалось создать договор: ' + (err?.message || err) + '\n\nПроверьте: ☐ API-ключ введён, ☐ шаблон выбран, ☐ сопоставлены ключевые поля. Откройте «Договоры (Okidoki)» в меню.');
+        alert('Не удалось создать договор: ' + (err?.message || err) + '\n\nПроверьте: • API-ключ введён, • шаблон выбран, • сопоставлены ключевые поля. Откройте «Договоры (Okidoki)» в меню.');
       } finally {
         btn.disabled = false; btn.textContent = orig;
       }
@@ -1944,7 +1944,7 @@ function bindRealtyCalendarIntegration() {
       }).join('') || '<div class="empty">Нет квартир.</div>';
 
       const unmatchedRow = unmatched.length
-        ? `<div class="rc-log-row" style="padding:.4rem 0;color:var(--color-error);">⚠ Брони с realty_id, к которым не привязана ни одна квартира: <code>${unmatched.map(esc).join(', ')}</code></div>`
+        ? `<div class="rc-log-row" style="padding:.4rem 0;color:var(--color-error);">Брони с realty_id, к которым не привязана ни одна квартира: <code>${unmatched.map(esc).join(', ')}</code></div>`
         : '';
 
       // Сырой payload последних 2 броней — чтобы увидеть какие поля передаёт RealtyCalendar (комиссия, скидки и т.д.)

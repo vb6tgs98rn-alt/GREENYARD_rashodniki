@@ -16,7 +16,7 @@
   <title>Green Yard</title>
   <!-- Шрифт грузится неблокирующе: если fontshare недоступен, страница не зависает (системный шрифт). -->
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="./styles.css?v=20261201-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261201-2" />
 </head>
 <body class="is-guest is-booting">
   <!-- ─── Заставка загрузки (видна, пока на body есть класс is-booting) ──────────
@@ -40,7 +40,7 @@
       <input type="email" id="gateEmail" placeholder="Email" autocomplete="email" inputmode="email" />
       <div class="guest-gate-pwd">
         <input type="password" id="gatePassword" placeholder="Пароль (минимум 6 символов)" autocomplete="current-password" />
-        <button type="button" id="gateTogglePwd" class="guest-gate-eye" aria-label="Показать пароль">👁</button>
+        <button type="button" id="gateTogglePwd" class="guest-gate-eye" aria-label="Показать пароль"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
       <label class="gate-consent-check">
         <input type="checkbox" id="gateConsentPersonal" />
@@ -98,7 +98,7 @@
       <input type="email" id="authBarEmail" placeholder="Email" autocomplete="email" inputmode="email" />
       <div class="auth-dropdown-pwd">
         <input type="password" id="authBarPassword" placeholder="Пароль (минимум 6 символов)" autocomplete="current-password" />
-        <button type="button" id="authBarToggle" class="auth-dropdown-eye" aria-label="Показать пароль">👁</button>
+        <button type="button" id="authBarToggle" class="auth-dropdown-eye" aria-label="Показать пароль"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
       <label class="authbar-consent-check">
         <input type="checkbox" id="authBarConsentPersonal" />
@@ -110,7 +110,7 @@
       </div>
       <div class="auth-dropdown-msg" id="authBarMsg" role="status" aria-live="polite"></div>
       <div class="auth-dropdown-foot">
-        <span class="auth-dropdown-badge" id="authBarStorageBadge">■ Локально</span>
+        <span class="auth-dropdown-badge" id="authBarStorageBadge">Локально</span>
       </div>
     </div>
     <!-- Скрытое поле email вошедшего (используется кодом для отображения тултипа) -->
@@ -120,7 +120,7 @@
   <div class="app">
     <aside class="sidebar">
       <div class="brand">
-        <button class="menu-toggle" id="openDrawerSidebar" aria-label="Открыть меню">☰</button>
+        <button class="menu-toggle" id="openDrawerSidebar" aria-label="Открыть меню"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <div>
           <div class="brand-logo" role="img" aria-label="А-Смена"><img class="brand-logo-mark" src="./a-smena-mark.png?v=20261104-1" alt="" /><span class="brand-logo-word"></span></div>
           <h1>Учёт расходников</h1>
@@ -155,8 +155,8 @@
       <label>
         <span class="small">Тип</span>
         <select id="financeEntryType">
-          <option value="expense">💸 Расход</option>
-          <option value="income">💰 Доход</option>
+          <option value="expense">Расход</option>
+          <option value="income">Доход</option>
         </select>
       </label>
       <label><span class="small">Квартира</span><select id="financeEntryApartment"></select><span class="small" id="financeEntrySplitHint" style="display:none;color:var(--color-text-muted);margin-top:.2rem">Сумма будет поровну разделена на все квартиры.</span></label><div id="financeEntryAptMulti" class="apt-multi" hidden></div>
@@ -194,8 +194,8 @@
       <label>
         <span class="small">Тип</span>
         <select id="recurringType">
-          <option value="expense">💸 Расход</option>
-          <option value="income">💰 Доход</option>
+          <option value="expense">Расход</option>
+          <option value="income">Доход</option>
         </select>
       </label>
       <label><span class="small">Квартира</span><select id="recurringApartment"></select><span class="small" id="recurringSplitHint" style="display:none;color:var(--color-text-muted);margin-top:.2rem">Сумма будет поровну разделена на все квартиры.</span></label><div id="recurringAptMulti" class="apt-multi" hidden></div>
@@ -458,7 +458,7 @@
     </div>
   </div>
   <div class="modal-backdrop" id="apartmentSyncModal" aria-hidden="true"><div class="modal" style="width:min(520px,100%)"><div class="section-head"><div><h2 class="modal-title" id="apartmentSyncTitle">Синхронизация квартиры</h2><p class="muted">Введите ID объекта из RealtyCalendar (realty_id). Его можно увидеть в адресной строке: /realties/<b>208656</b>.</p></div><button class="menu-toggle" id="apartmentSyncClose" type="button" aria-label="Закрыть">✕</button></div><div class="grid" style="margin-bottom:1rem;"><label><span class="small">ID объекта в RealtyCalendar</span><input id="apartmentSyncInput" type="text" inputmode="numeric" placeholder="Например, 208656" autocomplete="off" /></label><div id="apartmentSyncMsg" class="small" data-kind="" hidden></div></div><div class="actions" style="justify-content:flex-end;gap:.5rem;"><button class="btn btn-secondary" id="apartmentSyncCancelBtn" type="button">Отмена</button><button class="btn btn-primary" id="apartmentSyncSaveBtn" type="button">Сохранить</button></div></div></div>
-  <div class="modal-backdrop" id="kbModal" aria-hidden="true"><div class="modal" style="width:min(860px,100%);max-height:90dvh;overflow:auto;display:flex;flex-direction:column;gap:0;"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;"><div><h2 class="modal-title">База знаний</h2><p class="muted" style="margin:0;">Полное руководство — читай при первом использовании</p></div><button class="menu-toggle" id="kbClose" aria-label="Закрыть">✕</button></div><div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.25rem;" id="kbNav"><button class="history-chip active" data-kb-target="kbs0">Введение</button><button class="history-chip" data-kb-target="kbs1">Квартиры</button><button class="history-chip" data-kb-target="kbs2">Бельё</button><button class="history-chip" data-kb-target="kbs5">Заявки</button><button class="history-chip" data-kb-target="kbs6">Сохранение</button><button class="history-chip" data-kb-target="kbs7">Настройки</button><button class="history-chip" data-kb-target="kbs8">Оплата</button></div><div id="kbBody"><div id="kbs0" class="kb-section active"><div class="hint"><strong>Green Yard</strong><p class="small">Приложение для учёта расходников по нескольким квартирам посуточной аренды. Видишь сколько чего осталось, когда пополнять и автоматически списываешь при каждом заезде.</p></div></div><div id="kbs1" class="kb-section"><div class="hint"><strong>Квартиры</strong><p class="small">Каждая квартира — отдельный объект со своими расходниками и историей.</p></div></div><div id="kbs2" class="kb-section"><div class="hint"><strong>Бельё и полотенца</strong><p class="small">Поштучный учёт с персональным ID каждой позиции. Шесть типов: наволочка, пододеяльник, простыня и три размера полотенец (S/M/L).</p><p class="small"><b>Норма.</b> Спальные места × 3 по каждому типу (на смене + запас + в стирке). Спальные места задаются в Параметрах квартиры.</p><p class="small"><b>Статусы.</b> готово / в использовании / в стирке / списано. Клик по ID в блоке «В стирке» возвращает позицию в «готово» и увеличивает счётчик стирок.</p><p class="small"><b>Старт.</b> Кнопка «Стартовая инвентаризация» заводит все позиции сразу и присваивает им короткие человеческие ID.</p><p class="small"><b>Списание.</b> Кнопка «Списать» → выбери тип и ID, укажи причину (пятно, износ, потеря…). На замену автоматически создаётся заявка в разделе «Заявки на закупку».</p><p class="small"><b>История.</b> Кнопка «История» показывает последние 100 событий по квартире: время, кто (владелец/клинер/система), переход статуса, комментарий и ссылка на фото.</p></div></div><div id="kbs5" class="kb-section"><div class="hint"><strong>Заявки на закупку</strong><p class="small">Список того что нужно купить. Открыть: ☰ → «Заявки на закупку».</p></div></div><div id="kbs6" class="kb-section"><div class="hint"><strong>Сохранение данных</strong><p class="small">Без входа данные хранятся в браузере. После входа через email — синхронизируются между устройствами автоматически при каждом сохранении.</p></div></div><div id="kbs7" class="kb-section"><div class="hint"><strong>Настройки квартиры</strong><p class="small">Открыть кнопкой «Настроить» на карточке квартиры. Здесь задаются: название, спальные места (для нормы белья), realty_id RealtyCalendar, цена уборки, система (субаренда или ДУ), день и тип оплаты аренды.</p></div></div><div id="kbs8" class="kb-section"><div class="hint"><strong>Оплата проживания (Точка Банк)</strong><p class="small">Открыть: ☰ → «Оплата (Точка Банк)». Гость получает ссылку на оплату остатка сразу за договором, деньги приходят на ваш счёт в Точке.</p><p class="small"><b>Как подключить.</b> Нажмите «Подключить счёт Точки» — откроется страница банка, там подтвердите доступ. Вернувшись, нажмите «Обновить данные»: приложение подтянет счёт и точку приёма платежей. Токены хранятся на сервере, в браузер не попадают.</p><p class="small"><b>Сколько платит гость.</b> Задолженность по брони: полная стоимость минус внесённая предоплата. Если долга нет, ссылка не создаётся и гостю ничего не приходит.</p><p class="small"><b>Почта для чека.</b> Если включён чек, банку нужен e-mail гостя ещё до создания платежа — на самой странице оплаты его ввести нельзя. Поэтому бот один раз спрашивает почту в чате и сразу после ответа присылает ссылку. Адрес сохраняется в брони, повторно его не спрашиваем. Если чек выключен, ссылка приходит сразу, без вопросов.</p><p class="small"><b>Способы оплаты.</b> «Платёжная ссылка» — СБП и карта, чек по 54-ФЗ уходит гостю на e-mail автоматически (нужен подключённый интернет-эквайринг Точки). «QR-код СБП» — комиссия ниже, но чек такой платёж не формирует. «Реквизиты» — банк не задействуется, бот присылает ваш текст, статус отмечаете сами.</p><p class="small"><b>Статусы.</b> Оплата отмечается автоматически по уведомлению банка. Если уведомление не дошло — кнопка «Сверить статусы» опросит банк вручную. Об оплате приходит сообщение в ваш мессенджер.</p></div></div></div></div></div>
+  <div class="modal-backdrop" id="kbModal" aria-hidden="true"><div class="modal" style="width:min(860px,100%);max-height:90dvh;overflow:auto;display:flex;flex-direction:column;gap:0;"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;"><div><h2 class="modal-title">База знаний</h2><p class="muted" style="margin:0;">Полное руководство — читай при первом использовании</p></div><button class="menu-toggle" id="kbClose" aria-label="Закрыть">✕</button></div><div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.25rem;" id="kbNav"><button class="history-chip active" data-kb-target="kbs0">Введение</button><button class="history-chip" data-kb-target="kbs1">Квартиры</button><button class="history-chip" data-kb-target="kbs2">Бельё</button><button class="history-chip" data-kb-target="kbs5">Заявки</button><button class="history-chip" data-kb-target="kbs6">Сохранение</button><button class="history-chip" data-kb-target="kbs7">Настройки</button><button class="history-chip" data-kb-target="kbs8">Оплата</button></div><div id="kbBody"><div id="kbs0" class="kb-section active"><div class="hint"><strong>Green Yard</strong><p class="small">Приложение для учёта расходников по нескольким квартирам посуточной аренды. Видишь сколько чего осталось, когда пополнять и автоматически списываешь при каждом заезде.</p></div></div><div id="kbs1" class="kb-section"><div class="hint"><strong>Квартиры</strong><p class="small">Каждая квартира — отдельный объект со своими расходниками и историей.</p></div></div><div id="kbs2" class="kb-section"><div class="hint"><strong>Бельё и полотенца</strong><p class="small">Поштучный учёт с персональным ID каждой позиции. Шесть типов: наволочка, пододеяльник, простыня и три размера полотенец (S/M/L).</p><p class="small"><b>Норма.</b> Спальные места × 3 по каждому типу (на смене + запас + в стирке). Спальные места задаются в Параметрах квартиры.</p><p class="small"><b>Статусы.</b> готово / в использовании / в стирке / списано. Клик по ID в блоке «В стирке» возвращает позицию в «готово» и увеличивает счётчик стирок.</p><p class="small"><b>Старт.</b> Кнопка «Стартовая инвентаризация» заводит все позиции сразу и присваивает им короткие человеческие ID.</p><p class="small"><b>Списание.</b> Кнопка «Списать» → выбери тип и ID, укажи причину (пятно, износ, потеря…). На замену автоматически создаётся заявка в разделе «Заявки на закупку».</p><p class="small"><b>История.</b> Кнопка «История» показывает последние 100 событий по квартире: время, кто (владелец/клинер/система), переход статуса, комментарий и ссылка на фото.</p></div></div><div id="kbs5" class="kb-section"><div class="hint"><strong>Заявки на закупку</strong><p class="small">Список того что нужно купить. Открыть: Меню → «Заявки на закупку».</p></div></div><div id="kbs6" class="kb-section"><div class="hint"><strong>Сохранение данных</strong><p class="small">Без входа данные хранятся в браузере. После входа через email — синхронизируются между устройствами автоматически при каждом сохранении.</p></div></div><div id="kbs7" class="kb-section"><div class="hint"><strong>Настройки квартиры</strong><p class="small">Открыть кнопкой «Настроить» на карточке квартиры. Здесь задаются: название, спальные места (для нормы белья), realty_id RealtyCalendar, цена уборки, система (субаренда или ДУ), день и тип оплаты аренды.</p></div></div><div id="kbs8" class="kb-section"><div class="hint"><strong>Оплата проживания (Точка Банк)</strong><p class="small">Открыть: Меню → «Оплата (Точка Банк)». Гость получает ссылку на оплату остатка сразу за договором, деньги приходят на ваш счёт в Точке.</p><p class="small"><b>Как подключить.</b> Нажмите «Подключить счёт Точки» — откроется страница банка, там подтвердите доступ. Вернувшись, нажмите «Обновить данные»: приложение подтянет счёт и точку приёма платежей. Токены хранятся на сервере, в браузер не попадают.</p><p class="small"><b>Сколько платит гость.</b> Задолженность по брони: полная стоимость минус внесённая предоплата. Если долга нет, ссылка не создаётся и гостю ничего не приходит.</p><p class="small"><b>Почта для чека.</b> Если включён чек, банку нужен e-mail гостя ещё до создания платежа — на самой странице оплаты его ввести нельзя. Поэтому бот один раз спрашивает почту в чате и сразу после ответа присылает ссылку. Адрес сохраняется в брони, повторно его не спрашиваем. Если чек выключен, ссылка приходит сразу, без вопросов.</p><p class="small"><b>Способы оплаты.</b> «Платёжная ссылка» — СБП и карта, чек по 54-ФЗ уходит гостю на e-mail автоматически (нужен подключённый интернет-эквайринг Точки). «QR-код СБП» — комиссия ниже, но чек такой платёж не формирует. «Реквизиты» — банк не задействуется, бот присылает ваш текст, статус отмечаете сами.</p><p class="small"><b>Статусы.</b> Оплата отмечается автоматически по уведомлению банка. Если уведомление не дошло — кнопка «Сверить статусы» опросит банк вручную. Об оплате приходит сообщение в ваш мессенджер.</p></div></div></div></div></div>
   <!-- ─── Настройки аккаунта: пароль, политика ПДн, выход ────────────────── -->
   <div class="modal-backdrop" id="accountSettingsModal" aria-hidden="true">
     <div class="modal" style="width:min(560px,100%);max-height:90dvh;overflow:auto;">
@@ -575,6 +575,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261201-1"></script>
+  <script type="module" src="./app.js?v=20261201-2"></script>
 </body>
 </html>

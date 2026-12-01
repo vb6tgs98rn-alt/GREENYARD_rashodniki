@@ -255,11 +255,11 @@ function ensureModal() {
 }
 
 const STATUS_LABEL = {
-  created: '⏳ ожидает оплаты',
-  paid: '✅ оплачен',
-  expired: '⌛ истёк',
-  cancelled: '✖ отменён',
-  failed: '⚠ отклонён',
+  created: 'ожидает оплаты',
+  paid: 'оплачен',
+  expired: 'истёк',
+  cancelled: 'отменён',
+  failed: 'отклонён',
   refunded: '↩ возвращён',
 };
 
@@ -270,7 +270,7 @@ function renderStatusBox(st) {
   if (!box) return;
 
   if (!st?.configured) {
-    box.innerHTML = '⚠ Интеграция не настроена на сервере: администратору нужно зарегистрировать приложение в Точке и задать TOCHKA_CLIENT_ID и TOCHKA_CLIENT_SECRET.';
+    box.innerHTML = 'Интеграция не настроена на сервере: администратору нужно зарегистрировать приложение в Точке и задать TOCHKA_CLIENT_ID и TOCHKA_CLIENT_SECRET.';
     box.style.color = '#c88';
     config.style.display = 'none';
     connectBtn.disabled = true;
@@ -289,11 +289,11 @@ function renderStatusBox(st) {
 
   connectBtn.textContent = 'Переподключить';
   const parts = [
-    '✅ Счёт Точки подключён',
+    'Счёт Точки подключён',
     st.customer_code ? `клиент ${esc(st.customer_code)}` : '',
-    st.has_acquiring ? 'эквайринг доступен' : '⚠ интернет-эквайринг не подключён',
-    st.has_sbp ? 'СБП доступен' : '⚠ СБП не подключён',
-    st.webhook_ok ? 'уведомления об оплате включены' : '⚠ вебхук не зарегистрирован',
+    st.has_acquiring ? 'эквайринг доступен' : 'интернет-эквайринг не подключён',
+    st.has_sbp ? 'СБП доступен' : 'СБП не подключён',
+    st.webhook_ok ? 'уведомления об оплате включены' : 'вебхук не зарегистрирован',
   ].filter(Boolean);
   const err = st.last_error ? `<div style="margin-top:.4rem;color:#c88;">${esc(st.last_error)}</div>` : '';
   box.innerHTML = parts.join(' · ') + err;

@@ -237,7 +237,7 @@ function summaryTableHtml(summary) {
 function laundryBlockHtml(items) {
   if (!items.length) return '';
   const chips = items.map((it) => {
-    const stainMark = it.stain_note ? ' 🟡' : '';
+    const stainMark = it.stain_note ? ' <span class="stain-dot" title="Есть пятно" aria-label="Есть пятно"></span>' : '';
     return `<button class="history-chip" data-linen-laundered="${escapeHtml(it.id)}" type="button" title="Отметить постиранным">${escapeHtml(dispId(it))}${stainMark}</button>`;
   }).join(' ');
   return `
@@ -478,7 +478,7 @@ async function openHistoryModal() {
       const from = e.from_status ? `${statusLabel(e.from_status)} → ` : '';
       const to = statusLabel(e.to_status);
       const note = e.note ? ` · ${escapeHtml(e.note)}` : '';
-      const photo = e.photo_url ? ` · <a href="${escapeHtml(e.photo_url)}" target="_blank" rel="noopener">📷 фото</a>` : '';
+      const photo = e.photo_url ? ` · <a href="${escapeHtml(e.photo_url)}" target="_blank" rel="noopener">фото</a>` : '';
       // Подменим длинный item_id (NAV-XXXX-0001) на короткий для отображения.
       const shortId = String(e.item_id || '').match(/(\d+)\s*$/)?.[1] || e.item_id;
       return `<div class="history-row"><div><strong>${escapeHtml(shortId)}</strong><div class="small">${from}${to}${note}${photo}</div></div><div class="small">${actor} · ${when}</div></div>`;

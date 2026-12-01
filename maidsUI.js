@@ -340,8 +340,8 @@ async function renderMaidsList() {
     const conn = maidChannel(m);
     const chTitle = CHANNEL_TITLE[m.channel || 'telegram'] || 'Telegram';
     const connBadge = conn
-      ? `<span class="pill" style="background:#e6f4ea;color:#137333;">🟢 ${htmlEscape(CHANNEL_TITLE[conn] || conn)}</span>`
-      : `<span class="pill" style="background:#fef7e0;color:#8a6d3b;">⏳ Ждёт входа в ${htmlEscape(chTitle)}</span>`;
+      ? `<span class="pill" style="background:#e6f4ea;color:#137333;">${htmlEscape(CHANNEL_TITLE[conn] || conn)}</span>`
+      : `<span class="pill" style="background:#fef7e0;color:#8a6d3b;">Ждёт входа в ${htmlEscape(chTitle)}</span>`;
     return `
       <div class="accordion-card" style="padding:1rem;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;">
@@ -356,8 +356,8 @@ async function renderMaidsList() {
             <div class="maid-debt-line" data-maid-debt="${m.id}"><span class="maid-debt muted">Уборки: загрузка…</span></div>
           </div>
           <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" data-maid-work="${m.id}" type="button">🧹 Уборки</button>
-            ${conn ? `<button class="btn btn-secondary btn-sm" data-maid-chat="${m.id}" type="button">💬 Чат</button>` : ''}
+            <button class="btn btn-primary btn-sm" data-maid-work="${m.id}" type="button">Уборки</button>
+            ${conn ? `<button class="btn btn-secondary btn-sm" data-maid-chat="${m.id}" type="button">Чат</button>` : ''}
             <button class="btn btn-secondary btn-sm" data-maid-edit="${m.id}" type="button">Редактировать</button>
           </div>
         </div>

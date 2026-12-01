@@ -29,6 +29,7 @@ import { openModal, closeModal, setStatus } from './render.js';
 import { fetchRealtyCalendarBookings } from './api.js';
 import { payForBooking, createDepositLink } from './tochka.js';
 import { createContract } from './okidoki.js';
+import { icon } from './icons.js';
 import { bindDepositsEvents } from './deposits.js';
 
 // URL Edge Function бота (один webhook для всех пользователей).
@@ -721,7 +722,7 @@ function renderBookingsList(state) {
     const aptName = apt?.name || b.apartment_title || `realty_id=${b.realty_id}`;
     const phoneRaw = b.client_phone || '';
     const phone = phoneRaw
-      ? `<button type="button" class="bk-phone" data-copy-phone="${esc(phoneRaw)}" title="Скопировать номер">📞 ${esc(phoneRaw)}</button>`
+      ? `<button type="button" class="bk-phone" data-copy-phone="${esc(phoneRaw)}" title="Скопировать номер">${icon('phone')} ${esc(phoneRaw)}</button>`
       : '';
     const guestName = b.client_fio || 'Без имени';
     const dates = `${fmtBookingDate(b.begin_date)} → ${fmtBookingDate(b.end_date)}`;
@@ -734,33 +735,33 @@ function renderBookingsList(state) {
     // Оплата проживания (Точка).
     const pay = _bookingsState.payments.get(bid) || null;
     let payBadge;
-    if (pay?.status === 'paid') payBadge = plainBadge('bk-badge-ok', '💳 Оплачено', 'Проживание оплачено через Точку');
-    else if (b.manual_paid_at) payBadge = markBadge('paid', bid, true, 'bk-badge-ok', '💳 Оплачено', 'Проживание оплачено');
-    else if (pay?.status === 'created') payBadge = markBadge('paid', bid, false, 'bk-badge-warn', '💳 Ждёт оплаты', 'Ссылка выслана, ожидает оплаты');
-    else if (pay) payBadge = markBadge('paid', bid, false, '', `💳 ${esc(pay.status)}`, `Оплата: ${pay.status}`);
-    else payBadge = markBadge('paid', bid, false, 'bk-badge-mute', '💳 Нет ссылки', 'Ссылка на оплату не выслана');
+    if (pay?.status === 'paid') payBadge = plainBadge('bk-badge-ok', icon('card') + 'Оплачено', 'Проживание оплачено через Точку');
+    else if (b.manual_paid_at) payBadge = markBadge('paid', bid, true, 'bk-badge-ok', icon('card') + 'Оплачено', 'Проживание оплачено');
+    else if (pay?.status === 'created') payBadge = markBadge('paid', bid, false, 'bk-badge-warn', icon('card') + 'Ждёт оплаты', 'Ссылка выслана, ожидает оплаты');
+    else if (pay) payBadge = markBadge('paid', bid, false, '', icon('card') + `${esc(pay.status)}`, `Оплата: ${pay.status}`);
+    else payBadge = markBadge('paid', bid, false, 'bk-badge-mute', icon('card') + 'Нет ссылки', 'Ссылка на оплату не выслана');
 
     // Договор (ОкиДоки). 0 черновик, 1 выставлен, 2 подписан, 4 ожидает проверки.
     const cs = b.contract_status_internal;
     let contractBadge;
-    if (b.contract_signed_at || (b.okidoki_contract_id && cs === 2)) contractBadge = plainBadge('bk-badge-ok', '📄 Подписан', 'Договор подписан в ОкиДоки');
-    else if (b.manual_signed_at) contractBadge = markBadge('signed', bid, true, 'bk-badge-ok', '📄 Подписан', 'Договор подписан');
-    else if (!b.okidoki_contract_id) contractBadge = markBadge('signed', bid, false, 'bk-badge-mute', '📄 Нет договора', 'Договор не создан');
-    else if (cs === 1) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Ждёт подписи', 'Договор выставлен, ждём подписания');
-    else if (cs === 4) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', '📄 Проверка', 'Договор на проверке');
-    else contractBadge = markBadge('signed', bid, false, '', `📄 ${esc(b.contract_status || 'Черновик')}`, `Договор: ${b.contract_status || 'черновик'}`);
+    if (b.contract_signed_at || (b.okidoki_contract_id && cs === 2)) contractBadge = plainBadge('bk-badge-ok', icon('file') + 'Подписан', 'Договор подписан в ОкиДоки');
+    else if (b.manual_signed_at) contractBadge = markBadge('signed', bid, true, 'bk-badge-ok', icon('file') + 'Подписан', 'Договор подписан');
+    else if (!b.okidoki_contract_id) contractBadge = markBadge('signed', bid, false, 'bk-badge-mute', icon('file') + 'Нет договора', 'Договор не создан');
+    else if (cs === 1) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', icon('file') + 'Ждёт подписи', 'Договор выставлен, ждём подписания');
+    else if (cs === 4) contractBadge = markBadge('signed', bid, false, 'bk-badge-warn', icon('file') + 'Проверка', 'Договор на проверке');
+    else contractBadge = markBadge('signed', bid, false, '', icon('file') + `${esc(b.contract_status || 'Черновик')}`, `Договор: ${b.contract_status || 'черновик'}`);
 
     // Залог (Точка): внесён → возвращён / удержан.
     const dep = _bookingsState.deposits.get(bid) || null;
     let depositBadge;
     if (dep && DEPOSIT_RETURNED_STATUSES.has(dep.status)) {
-      depositBadge = plainBadge('', '🔒 Возвращён', dep.status === 'expired'
+      depositBadge = plainBadge('', icon('lock') + 'Возвращён', dep.status === 'expired'
         ? 'Залог возвращён: срок хранения истёк, деньги разморозились'
         : 'Залог возвращён гостю');
-    } else if (dep && DEPOSIT_CAPTURED_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-warn', '🔒 Удержан', 'Залог удержан (штраф)');
-    else if (dep && DEPOSIT_PAID_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-ok', '🔒 Внесён', 'Залог внесён через Точку');
-    else if (b.manual_deposit_at) depositBadge = markBadge('deposit', bid, true, 'bk-badge-ok', '🔒 Внесён', 'Залог внесён');
-    else depositBadge = markBadge('deposit', bid, false, dep ? 'bk-badge-warn' : 'bk-badge-mute', '🔒 Не внесён', dep ? 'Ссылка на залог выслана, залог не внесён' : 'Залог не внесён');
+    } else if (dep && DEPOSIT_CAPTURED_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-warn', icon('lock') + 'Удержан', 'Залог удержан (штраф)');
+    else if (dep && DEPOSIT_PAID_STATUSES.has(dep.status)) depositBadge = plainBadge('bk-badge-ok', icon('lock') + 'Внесён', 'Залог внесён через Точку');
+    else if (b.manual_deposit_at) depositBadge = markBadge('deposit', bid, true, 'bk-badge-ok', icon('lock') + 'Внесён', 'Залог внесён');
+    else depositBadge = markBadge('deposit', bid, false, dep ? 'bk-badge-warn' : 'bk-badge-mute', icon('lock') + 'Не внесён', dep ? 'Ссылка на залог выслана, залог не внесён' : 'Залог не внесён');
 
     // Уборка после брони (бот горничных). У отменённых броней не показываем.
     let cleaningBadge = '';
@@ -769,16 +770,16 @@ function renderBookingsList(state) {
       if (cl && CLEANING_ASSIGNED_STATUSES.has(cl.status)) {
         const maidName = cl.maid_id ? (_bookingsState.maidNames.get(cl.maid_id) || '') : '';
         if (cl.maid_id && _bookingsState.maidNames.has(cl.maid_id)) {
-          cleaningBadge = `<button type="button" class="bk-badge bk-badge-btn bk-badge-ok" data-cleaning-maid="${esc(cl.maid_id)}" title="${esc(`Уборка назначена${maidName ? ': ' + maidName : ''}. Нажмите, чтобы открыть чат`)}">🧹 Назначена</button>`;
+          cleaningBadge = `<button type="button" class="bk-badge bk-badge-btn bk-badge-ok" data-cleaning-maid="${esc(cl.maid_id)}" title="${esc(`Уборка назначена${maidName ? ': ' + maidName : ''}. Нажмите, чтобы открыть чат`)}">${icon('broom')}Назначена</button>`;
         } else {
-          cleaningBadge = plainBadge('bk-badge-ok', '🧹 Назначена', 'Уборка назначена (горничной больше нет в списке)');
+          cleaningBadge = plainBadge('bk-badge-ok', icon('broom') + 'Назначена', 'Уборка назначена (горничной больше нет в списке)');
         }
       } else if (b.manual_cleaning_at) {
-        cleaningBadge = markBadge('cleaning', bid, true, 'bk-badge-ok', '🧹 Назначена', 'Уборка назначена');
+        cleaningBadge = markBadge('cleaning', bid, true, 'bk-badge-ok', icon('broom') + 'Назначена', 'Уборка назначена');
       } else if (cl?.status === 'declined') {
-        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-warn', '🧹 Не назначена', 'Уборка не назначена: все горничные отказались');
+        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-warn', icon('broom') + 'Не назначена', 'Уборка не назначена: все горничные отказались');
       } else {
-        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-mute', '🧹 Не назначена', 'Уборка не назначена');
+        cleaningBadge = markBadge('cleaning', bid, false, 'bk-badge-mute', icon('broom') + 'Не назначена', 'Уборка не назначена');
       }
     }
     const statusRow = `<div class="bk-status">${payBadge}${contractBadge}${depositBadge}${cleaningBadge}</div>`;
@@ -831,14 +832,14 @@ function renderBookingsList(state) {
   };
 
   const section = (title, list, emoji) => list.length
-    ? `<div class="bk-group"><div class="bk-group-title">${emoji} ${title} <span class="bk-count">${list.length}</span></div><div class="bk-grid">${list.map(renderCard).join('')}</div></div>`
+    ? `<div class="bk-group"><div class="bk-group-title">${title} <span class="bk-count">${list.length}</span></div><div class="bk-grid">${list.map(renderCard).join('')}</div></div>`
     : '';
 
   const html = [
-    section('Сейчас в квартире',      groups.active,    '🟢'),
-    section('Предстоящие',            groups.upcoming,  '📅'),
-    section('Завершённые',            groups.past,      '✅'),
-    section('Отменённые',             groups.cancelled, '❌'),
+    section('Сейчас в квартире',      groups.active,    ''),
+    section('Предстоящие',            groups.upcoming,  ''),
+    section('Завершённые',            groups.past,      ''),
+    section('Отменённые',             groups.cancelled, ''),
   ].join('') || `<div class="empty" style="padding:2rem;text-align:center;opacity:.6;">Броней пока нет. После синхронизации с RealtyCalendar они появятся здесь.</div>`;
 
   box.innerHTML = html;
@@ -1275,7 +1276,7 @@ function ensureInstructionsModal() {
           <select id="instrApartmentSelect" style="margin-top:.4rem;"></select>
         </label>
 
-        <h3 class="instr-h">📍 Адрес</h3>
+        <h3 class="instr-h">Адрес</h3>
         <label><span class="small">Полный адрес</span><input data-instr-field id="instr_full_address" type="text" placeholder="Москва, ул. Примерная 1, кв 10, подъезд 1, этаж 3" /></label>
         <label><span class="small">Точка входа на карте</span>
           <div class="geo-row">
@@ -1292,23 +1293,23 @@ function ensureInstructionsModal() {
         <div id="instrGeoPoints" class="geo-points"></div>
         <p class="muted small geo-hint" id="instrGeoEmpty">Например, парковка, магазин, въезд во двор. Подпись увидит гость.</p>
 
-        <h3 class="instr-h">⏰ Время заезда / выезда</h3>
+        <h3 class="instr-h">Время заезда / выезда</h3>
         <div class="instr-grid-2">
           <label><span class="small">Заезд с</span><input data-instr-field id="instr_checkin_from" type="text" placeholder="14:00" /></label>
           <label><span class="small">Выезд до</span><input data-instr-field id="instr_checkout_until" type="text" placeholder="12:00" /></label>
         </div>
 
-        <h3 class="instr-h">🔑 Как попасть в квартиру</h3>
+        <h3 class="instr-h">Как попасть в квартиру</h3>
         <p class="muted small" style="margin:-.2rem 0 .4rem;">Гость получит это в день заезда вместе с адресом и Wi-Fi. До дня заезда бот это не показывает.</p>
         <label><textarea data-instr-field id="instr_checkin_instruction" rows="3" placeholder="Код домофона 45К, ключи в сейфе у двери, код сейфа 1234"></textarea></label>
 
-        <h3 class="instr-h">📶 Wi-Fi</h3>
+        <h3 class="instr-h">Wi-Fi</h3>
         <div class="instr-grid-2">
           <label><span class="small">Имя сети</span><input data-instr-field id="instr_wifi_ssid" type="text" placeholder="Home_5G" /></label>
           <label><span class="small">Пароль</span><input data-instr-field id="instr_wifi_password" type="text" placeholder="welcome2024" /></label>
         </div>
 
-        <h3 class="instr-h">📋 Правила проживания</h3>
+        <h3 class="instr-h">Правила проживания</h3>
         <div class="instr-grid-2">
           <label><span class="small">Курение</span><input data-instr-field id="instr_smoking_policy" type="text" placeholder="запрещено / только на балконе / разрешено" /></label>
           <label><span class="small">Животные</span><input data-instr-field id="instr_pets_policy" type="text" placeholder="можно / нельзя" /></label>
@@ -1316,7 +1317,7 @@ function ensureInstructionsModal() {
         <label><span class="small">Часы тишины</span><input data-instr-field id="instr_quiet_hours" type="text" placeholder="С 23:00 до 8:00 — тишина" /></label>
         <label><span class="small">Другие правила</span><textarea data-instr-field id="instr_other_rules" rows="2"></textarea></label>
 
-        <h3 class="instr-h">🤖 Инструкция для AI-бота</h3>
+        <h3 class="instr-h">Инструкция для AI-бота</h3>
         <p class="muted small" style="margin:-.2rem 0 .4rem;">Свободный текст: любые правила, особенности, лайфхаки, ответы на частые вопросы именно по этой квартире. Бот будет отвечать гостю на основе <b>только</b> этого текста и полей выше. Если чего-то нет — предложит связаться с менеджером и не будет ничего выдумывать. Если поле пустое — AI-режим для этой квартиры выключен.</p>
         <label><textarea data-instr-field id="instr_ai_instructions" rows="8" placeholder="Пример:&#10;— Стиральная машина Bosch, инструкция в ящике под мойкой. Порошок в шкафчике над машиной.&#10;— Ближайшая аптека — на первом этаже дома напротив, работает круглосуточно.&#10;— Мусоропровод в подъезде на площадке между этажами.&#10;— Батарею в спальне можно регулировать вентилем справа."></textarea></label>
 
@@ -1375,7 +1376,7 @@ async function refetchAllOnResume(source, { force = false } = {}) {
   console.log(`[bot] resume from ${source} — hard refetch`);
   // Показываем в UI что обновляемся
   const badge = document.getElementById('chatsRefreshBadge');
-  if (badge) { badge.textContent = `♻ (${source})`; badge.style.opacity = '1'; }
+  if (badge) { badge.textContent = 'Обновление…'; badge.style.opacity = '1'; }
   // Пересоздаём realtime (WebSocket мог закрыться в фоне)
   try { detachRealtimeForChats(); } catch {}
   try { await attachRealtimeForChats(); } catch (e) { console.warn('[bot] realtime re-attach:', e); }
@@ -1388,7 +1389,7 @@ async function refetchAllOnResume(source, { force = false } = {}) {
     if (badge) { badge.textContent = '✓'; setTimeout(() => { badge.style.opacity = '0'; }, 800); }
   } catch (err) {
     console.warn(`[bot] ${source} refetch:`, err?.message || err);
-    if (badge) { badge.textContent = `⚠ ${err?.message || 'err'}`; }
+    if (badge) { badge.textContent = `Ошибка: ${err?.message || 'err'}`; }
   }
 }
 
@@ -1565,7 +1566,7 @@ async function renderActiveChat({ silent = false } = {}) {
         </div>
         <button type="button" id="chatAiToggle" data-ai-on="${aiOn ? '1' : '0'}" title="Когда выкл — бот не отвечает гостю сам, вы отвечаете вручную." style="display:inline-flex;align-items:center;gap:.5rem;padding:.4rem .8rem;border-radius:999px;border:1px solid ${aiOn ? '#4ea881' : '#666'};background:${aiOn ? 'rgba(78,168,129,.15)' : 'rgba(120,120,120,.15)'};color:${aiOn ? '#4ea881' : '#aaa'};font-weight:600;font-size:.85rem;cursor:pointer;white-space:nowrap;">
           <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${aiOn ? '#4ea881' : '#888'};"></span>
-          🤖 AI-бот ${aiOn ? 'ВКЛ' : 'ВЫКЛ'}
+          AI-бот: ${aiOn ? 'ВКЛ' : 'ВЫКЛ'}
         </button>
       </div>
     `;
@@ -1597,9 +1598,9 @@ async function renderActiveChat({ silent = false } = {}) {
               : m.direction === 'system'  ? 'msg-system'
               : 'msg-bot';
     const label = m.direction === 'inbound' ? 'Гость'
-                : m.direction === 'manager' ? '👤 Вы'
+                : m.direction === 'manager' ? 'Вы'
                 : m.direction === 'system'  ? 'Событие'
-                : '🤖 Бот';
+                : 'Бот';
     const time = fmtTime(m.created_at);
     return `<div class="chat-msg ${cls}"><div class="chat-msg-meta small">${esc(label)} · ${esc(time)}</div><div class="chat-msg-body">${fmtBody(m.body || '')}</div></div>`;
   }).join('');
@@ -1846,7 +1847,7 @@ async function renderMaidBotLinks() {
   }
   box.innerHTML = links.map(l => `
     <div class="ns-maidbot-row" style="display:flex;align-items:center;gap:.5rem;margin:.25rem 0;">
-      <span>✅ ${CHANNEL_TITLE[l.channel] || l.channel} · чат <code>${String(l.chat_id).replace(/[<>&"]/g, '')}</code></span>
+      <span>${CHANNEL_TITLE[l.channel] || l.channel} · чат <code>${String(l.chat_id).replace(/[<>&"]/g, '')}</code></span>
       <button class="btn btn-secondary ns-maidbot-del" type="button" data-id="${l.id}" style="margin-left:auto;">Отключить</button>
     </div>`).join('');
 }
@@ -1916,7 +1917,7 @@ function ensureNotifySettingsModal() {
           <button class="menu-toggle" id="closeNotifyModal" type="button" aria-label="Закрыть">✕</button>
         </div>
 
-        <h3 class="instr-h">📣 Уведомления менеджеру</h3>
+        <h3 class="instr-h">Уведомления менеджеру</h3>
         <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">Бот пишет всем получателям сразу. Можно добавить несколько мессенджеров или аккаунтов. chat_id узнайте у бота командой <code>/id</code>.</p>
         <div id="ns_recipients"></div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;">
@@ -1929,7 +1930,7 @@ function ensureNotifySettingsModal() {
         <label class="check"><input type="checkbox" id="ns_notify_complaint" /> Жалоба от гостя</label>
         <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">Оплата, залог и договор — одним итогом по проживанию: «гостю всё отправлено» и «всё оплачено и подписано». Если к 14:00 дня заезда сделано не всё — придёт частичный итог.</p>
 
-        <h3 class="instr-h">🧹 Уведомления по уборкам — бот горничных</h3>
+        <h3 class="instr-h">Уведомления по уборкам — бот горничных</h3>
         <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">Сразу: отказы горничных, ответы на перенос уборки, уборки без горничной, сообщения горничных, заявки на расходники, проблемы с бельём. Каждый день в 17:00 — сводка: выполнено, проблемы со статусом, план на завтра. Подключите свой чат к боту горничных — откроется бот, нажмите «Старт».</p>
         <div id="ns_maidbot_links"></div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;">
@@ -1940,18 +1941,18 @@ function ensureNotifySettingsModal() {
         <label class="check"><input type="checkbox" id="ns_notify_cleaning" /> Ответы горничных по уборкам</label>
         <label class="check"><input type="checkbox" id="ns_notify_supply" /> Заявки на расходники</label>
 
-        <h3 class="instr-h">💬 Мессенджер для гостей</h3>
+        <h3 class="instr-h">Мессенджер для гостей</h3>
         <label><span class="small">В каком мессенджере приглашать гостей по умолчанию</span>
           <select id="ns_guest_channel"><option value="telegram">Telegram</option></select>
         </label>
         <p class="small" id="ns_channels_hint" style="opacity:.7;margin:.25rem 0 .5rem;"></p>
 
-        <h3 class="instr-h">📢 Канал для гостей</h3>
+        <h3 class="instr-h">Канал для гостей</h3>
         <label><span class="small">Ссылка на Telegram-канал</span>
           <input id="ns_channel_url" type="text" placeholder="https://t.me/your_channel" />
         </label>
 
-        <h3 class="instr-h">✉️ Шаблон приглашения гостю</h3>
+        <h3 class="instr-h">Шаблон приглашения гостю</h3>
         <p class="small" style="opacity:.7;margin:.25rem 0 .5rem;">
           Доступные переменные: <code>{name}</code>, <code>{address}</code>, <code>{dates}</code>, <code>{nights}</code>, <code>{amount}</code>, <code>{link}</code>
         </p>
@@ -2265,8 +2266,8 @@ async function buildCheckinText(booking, state, kind, email) {
 // Подпись кнопки времени заезда/выезда: с уже указанным временем или без.
 function timeBtnLabel(field, value) {
   const t = String(value || '').slice(0, 5);
-  if (field === 'checkin_time') return t ? `🕒 Время заезда: ${t}` : '🕒 Указать время заезда';
-  return t ? `🕒 Время выезда: ${t}` : '🕒 Указать время выезда';
+  if (field === 'checkin_time') return t ? `Время заезда: ${t}` : 'Указать время заезда';
+  return t ? `Время выезда: ${t}` : 'Указать время выезда';
 }
 
 // Сохранение времени заезда/выезда конкретной брони (null — сбросить).

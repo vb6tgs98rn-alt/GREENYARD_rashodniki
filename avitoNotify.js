@@ -57,9 +57,9 @@ function renderStatus(cfg, botUsername) {
   const parts = [];
   parts.push(`<div class="small">Почта: <b>${cfg.email}</b> (${cfg.imap_host})</div>`);
   if (cfg.linked) {
-    parts.push(`<div class="small" style="color:var(--ok,#1a7f37)">✅ Telegram привязан. Уведомления ${cfg.enabled ? 'включены' : 'выключены'}.</div>`);
+    parts.push(`<div class="small" style="color:var(--ok,#1a7f37)">Telegram привязан. Уведомления ${cfg.enabled ? 'включены' : 'выключены'}.</div>`);
   } else {
-    parts.push('<div class="small" style="color:var(--warn,#b26a00)">⚠️ Telegram не привязан — нажмите «Привязать Telegram».</div>');
+    parts.push('<div class="small" style="color:var(--warn,#b26a00)">Telegram не привязан — нажмите «Привязать Telegram».</div>');
   }
   if (cfg.last_ok_at) parts.push(`<div class="small">Последняя проверка почты: ${new Date(cfg.last_ok_at).toLocaleString('ru-RU')}</div>`);
   if (cfg.last_error) parts.push(`<div class="small" style="color:var(--err,#c00)">Ошибка: ${cfg.last_error}</div>`);

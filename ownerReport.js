@@ -75,7 +75,7 @@ function renderStatus(cfg, botUsername) {
   const bot = botUsername ? `@${botUsername}` : 'бот отчётов';
 
   if (cfg?.linked) {
-    box.innerHTML = `<div class="small" style="color:var(--ok,#1a7f37)">✅ Telegram привязан (${bot}). Отправка ${cfg.enabled ? 'включена' : 'выключена'}.</div>`;
+    box.innerHTML = `<div class="small" style="color:var(--ok,#1a7f37)">Telegram привязан (${bot}). Отправка ${cfg.enabled ? 'включена' : 'выключена'}.</div>`;
     wrap.innerHTML =
       `<button class="btn btn-secondary btn-sm" id="ownerReportToggleBtn" type="button">${cfg.enabled ? 'Выключить отправку' : 'Включить отправку'}</button>` +
       `<button class="btn btn-secondary btn-sm" id="ownerReportRelinkBtn" type="button" style="margin-left:.5rem">Привязать другой чат</button>`;
@@ -89,7 +89,7 @@ function renderStatus(cfg, botUsername) {
 
   if (cfg?.link_code && botUsername) {
     const url = `https://t.me/${botUsername}?start=${cfg.link_code}`;
-    box.innerHTML = '<div class="small" style="color:var(--warn,#b26a00)">⚠️ Telegram ещё не привязан — нажмите кнопку и запустите бота.</div>';
+    box.innerHTML = '<div class="small" style="color:var(--warn,#b26a00)">Telegram ещё не привязан — нажмите кнопку и запустите бота.</div>';
     wrap.innerHTML =
       `<a class="btn btn-primary btn-sm" href="${url}" target="_blank" rel="noopener">Привязать Telegram</a>` +
       `<span class="small" style="margin-left:.5rem">или отправьте боту ${bot}: <code>/start ${cfg.link_code}</code></span>`;

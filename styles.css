@@ -1178,7 +1178,6 @@ body.is-guest .modal-backdrop{display:none !important}
 .item-adv{border-top:1px dashed rgba(60,60,60,.12);padding-top:.35rem}
 .item-adv>summary{cursor:pointer;color:var(--color-text-muted);list-style:none;user-select:none}
 .item-adv>summary::-webkit-details-marker{display:none}
-.item-adv>summary::before{content:"⚙ ";opacity:.55}
 .item-adv-body{display:grid;gap:.55rem;margin-top:.55rem}
 .item-adv-field{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0}
 .item-adv-field input{width:82px;padding:.35rem .5rem;border-radius:8px;border:1px solid rgba(60,60,60,.15);background:var(--color-surface-2);text-align:center}
@@ -1349,3 +1348,41 @@ input[type=checkbox],input[type=radio]{width:auto;flex:0 0 auto;padding:0;margin
 .door-empty{display:grid;gap:var(--space-3);justify-items:start}
 .door-foot{margin:0}
 @media (max-width:720px){.door-custom{grid-template-columns:1fr}.door-status .line{flex-wrap:wrap}.door-status .line .badge,.door-mode{max-width:100%}}
+
+/* Линейные иконки вместо эмодзи (icons.js). Размер — от шрифта. */
+.ic{width:1em;height:1em;display:inline-block;vertical-align:-.14em;flex-shrink:0}
+.bk-badge .ic{margin-right:.3em}
+.menu-toggle .ic{width:20px;height:20px;display:block}
+.guest-gate-eye .ic,.auth-dropdown-eye .ic,#okidokiKeyToggle .ic{width:18px;height:18px;display:block}
+.guest-gate-eye,.auth-dropdown-eye{display:grid;place-items:center}
+[data-delete-request] .ic{width:16px;height:16px;display:block}
+/* Метка «есть пятно» в реестре белья. */
+.stain-dot{display:inline-block;width:.55em;height:.55em;border-radius:50%;background:#d9a400;vertical-align:.1em;margin-left:.15em}
+
+/* ─── Геометрия (2026-12-02) ─── */
+/* Компьютер: квартиры сверху сеткой, как на телефоне, но рядами; меню — кнопкой слева. */
+.app{grid-template-columns:minmax(0,1fr)}
+.sidebar{position:relative;height:auto;overflow:visible;border-right:none;border-bottom:1px solid rgba(60,60,60,.1)}
+.sidebar .brand{padding-right:5.5rem}
+.apartments{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+@media (max-width:640px){.apartments{grid-template-columns:minmax(0,1fr)}}
+/* Блок «Квартиры»: без второго отступа внутри панели — поиск и карточки по одной линии с заголовком. */
+.sidebar .panel .accordion-body.static-block{padding:0}
+.sidebar .panel .accordion-trigger.static-open{margin-bottom:var(--space-3)}
+.sidebar .panel .section-head>div{min-width:0}
+/* Карточка квартиры: кнопки не вылезают за край. */
+.apartment-row{min-width:0}
+.apartment-row>*{min-width:0}
+/* Меню: название пункта сверху, пояснение под ним. */
+.drawer-item{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:.2rem}
+.drawer-item>span:first-child{font-weight:600}
+/* Датчик двери: содержимое не шире карточки, журнал прокручивается внутри себя. */
+#doorSensorRoot,.door-status{grid-template-columns:minmax(0,1fr)}
+#doorSensorRoot>*,.door-status>*,.door-custom>*{min-width:0}
+.door-custom input{width:100%;min-width:0}
+.door-mode{min-width:0}
+/* Фин.учёт: широкая таблица прокручивается сама, окно не уезжает вбок. */
+.apt-finance-list{grid-template-columns:minmax(0,1fr)}
+.finance-modal>*,#financeTabSummary,#financeTabRecurring{min-width:0}
+.fin-tbl-period{white-space:normal}
+@media (max-width:720px){.door-status .line .badge{text-align:left}}

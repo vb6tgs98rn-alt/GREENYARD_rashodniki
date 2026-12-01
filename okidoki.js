@@ -142,7 +142,7 @@ function ensureModal() {
             <span class="small">API-ключ Okidoki</span>
             <div style="display:flex;gap:.5rem;margin-top:.4rem;">
               <input id="okidokiKey" type="password" autocomplete="off" placeholder="Вставьте api_key из настроек Okidoki" style="flex:1;" />
-              <button class="btn btn-secondary" id="okidokiKeyToggle" type="button">👁</button>
+              <button class="btn btn-secondary" id="okidokiKeyToggle" type="button" aria-label="Показать ключ"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
               <button class="btn btn-primary" id="okidokiValidate" type="button">Проверить</button>
             </div>
             <div id="okidokiKeyStatus" class="small" style="margin-top:.4rem;opacity:.8;"></div>
@@ -206,7 +206,7 @@ function ensureModal() {
         <label style="display:block;margin-bottom:.75rem;">
           <span class="small">ID объекта в Okidoki (для поля «Описание и адрес квартиры»)</span>
           <input id="okidokiAptObjectId" type="text" placeholder="напр. 12345" style="margin-top:.4rem;width:100%;" />
-          <span class="small" style="opacity:.7;display:block;margin-top:.25rem;">В Okidoki: шаблон → поле «Описание и адрес квартиры» → ⚙️ → скопируйте ID объекта.</span>
+          <span class="small" style="opacity:.7;display:block;margin-top:.25rem;">В Okidoki: шаблон → поле «Описание и адрес квартиры» → настройки поля → скопируйте ID объекта.</span>
         </label>
 
         <label style="display:block;margin-bottom:.75rem;">
@@ -292,7 +292,7 @@ async function renderApartmentPicker() {
     apartments.map((a, i) => {
       const bound = byRealty.has(a.realty_id);
       const nameLabel = a.name || `Квартира ${i + 1}`;
-      const marker = bound ? '✓ ' : '⚠ ';
+      const marker = bound ? '✓ ' : '— ';
       return `<option value="${esc(a.realty_id)}" data-name="${esc(nameLabel)}">${marker}${esc(nameLabel)}</option>`;
     }).join('');
 
@@ -302,7 +302,7 @@ async function renderApartmentPicker() {
     if (!rid) { cur.innerHTML = ''; return; }
     const b = byRealty.get(rid);
     if (!b) {
-      cur.innerHTML = `<span style="color:#c88;">⚠ Шаблон не выбран.</span>`;
+      cur.innerHTML = `<span style="color:#c88;">Шаблон не выбран.</span>`;
     } else {
       const nm = tplNameById.get(b.okidoki_template_id) || b.okidoki_template_id;
       cur.innerHTML = `<span style="color:#7fbf7f;">✓ Шаблон: <b>${esc(nm)}</b></span>`;
@@ -483,7 +483,7 @@ export async function openOkidokiSettings() {
         setStatus(on ? 'Авто-отправка договоров включена' : 'Авто-отправка договоров выключена', 'success');
       } catch (err) {
         autoSend.checked = !on;
-        autoSendStatus.textContent = '⚠ Не сохранилось: ' + err.message;
+        autoSendStatus.textContent = 'Не сохранилось: ' + err.message;
         autoSendStatus.style.color = '#c66';
       }
     });
@@ -503,11 +503,11 @@ export async function openOkidokiSettings() {
           await refreshSignerSelect(settings.okidoki_signer_card_id);
           await renderApartmentPicker();
         } else {
-          keyStatus.textContent = `⚠ Ключ не работает (${r?.status || 'error'}): ${JSON.stringify(r?.data || '')}`;
+          keyStatus.textContent = `Ключ не работает (${r?.status || 'error'}): ${JSON.stringify(r?.data || '')}`;
           keyStatus.style.color = '#c66';
         }
       } catch (err) {
-        keyStatus.textContent = '⚠ ' + err.message;
+        keyStatus.textContent = err.message;
         keyStatus.style.color = '#c66';
       }
     });
