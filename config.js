@@ -11,7 +11,13 @@
  * config.js — конфигурация приложения Green Yard.
  * Если когда-нибудь добавите сборщик с env — замените на import.meta.env.VITE_*.
  */
-export const SUPABASE_URL = 'https://wpwuxcxmtvdxftqrrxuu.supabase.co';
+// На российском посреднике (a-smena.ru) запросы к Supabase идут через тот же домен:
+// nginx проксирует /rest, /auth, /functions, /storage, /realtime на supabase.co.
+const SUPABASE_DIRECT_URL = 'https://wpwuxcxmtvdxftqrrxuu.supabase.co';
+const PROXY_HOSTS = ['a-smena.ru', 'www.a-smena.ru'];
+export const SUPABASE_URL = (typeof location !== 'undefined' && PROXY_HOSTS.includes(location.hostname))
+  ? location.origin
+  : SUPABASE_DIRECT_URL;
 export const SUPABASE_ANON_KEY = 'sb_publishable_Wz2pHnvpDP0GcWZnWUOoGw_ETW8-v59';
 
 /** Имя таблицы для хранения состояний пользователей (соответствует SQL: public.app_state) */
